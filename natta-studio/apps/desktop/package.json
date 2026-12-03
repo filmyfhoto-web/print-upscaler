@@ -80,7 +80,7 @@
           ]
         }
       ],
-      "icon": "build/icon.png",
+      "icon": "build/icon.ico",
       "artifactName": "NATTA-AI-Design-Studio-Setup-${version}.${ext}"
     },
     "nsis": {
@@ -95,7 +95,7 @@
         "dmg",
         "zip"
       ],
-      "icon": "build/icon.png",
+      "icon": "build/icon.icns",
       "category": "public.app-category.graphics-design",
       "hardenedRuntime": true,
       "artifactName": "NATTA-AI-Design-Studio-${version}-${arch}.${ext}"
