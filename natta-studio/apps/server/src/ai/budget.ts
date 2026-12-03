@@ -16,6 +16,12 @@ export class AiBudget {
     return (inputTokens * this.cfg.claudeInputUsdPerMTok + outputTokens * this.cfg.claudeOutputUsdPerMTok) / 1e6;
   }
 
+  /** ค่าใช้จ่าย AI จัดเลย์เอาต์ตามผู้ให้บริการ */
+  designCost(provider: 'anthropic' | 'openai', inputTokens: number, outputTokens: number): number {
+    if (provider === 'openai') return (inputTokens * this.cfg.openaiInputUsdPerMTok + outputTokens * this.cfg.openaiOutputUsdPerMTok) / 1e6;
+    return this.claudeCost(inputTokens, outputTokens);
+  }
+
   imageCost(images: number): number {
     return images * this.cfg.imageCostUsd;
   }

@@ -24,6 +24,7 @@ export function AiPanel() {
   const user = useApp((s) => s.user);
   const [status, setStatus] = useState<AiStatus | null>(null);
   const [statusErr, setStatusErr] = useState('');
+  const layout = status ? (status.layout ?? { ...status.claude, provider: 'anthropic' as const }) : null;
   const [prompt, setPrompt] = useState('');
   const [tone, setTone] = useState(TONES[0]!);
   const [variants, setVariants] = useState(3);
@@ -173,7 +174,7 @@ export function AiPanel() {
         {status && (
           <>
             <div className="status-line">
-              <span className={`dot ${status.claude.configured ? 'ok' : 'bad'}`} /> ออกแบบเลย์เอาต์: {status.claude.configured ? status.claude.model : 'ยังไม่ได้ตั้งค่า ANTHROPIC_API_KEY ที่เซิร์ฟเวอร์'}
+              <span className={`dot ${layout?.configured ? 'ok' : 'bad'}`} /> ออกแบบเลย์เอาต์: {layout?.configured ? `${layout.provider === 'openai' ? 'GPT' : 'Claude'} · ${layout.model}` : 'ยังไม่ได้ตั้งค่า OPENAI_API_KEY หรือ ANTHROPIC_API_KEY ที่เซิร์ฟเวอร์'}
             </div>
             <div className="status-line">
               <span className={`dot ${status.imageProvider.configured ? 'ok' : 'bad'}`} /> สร้างภาพ: {status.imageProvider.configured ? `${status.imageProvider.name} (${status.imageProvider.model})` : 'ยังไม่ได้ตั้งค่า Image Provider'}
@@ -239,7 +240,7 @@ export function AiPanel() {
           อนุญาตให้ AI เพิ่มข้อความประกอบเอง
         </label>
         <p className="muted small">รูปบุคคลถูกวางเป็นเลเยอร์ภาพจริง ไม่มีการสร้างใบหน้าใหม่ · ข้อความทั้งหมดเป็นเลเยอร์ข้อความแยก แก้ไขได้</p>
-        <button className="btn primary block" disabled={!prompt.trim() || !status?.claude.configured} onClick={() => void generate()}>
+        <button className="btn primary block" disabled={!prompt.trim() || !layout?.configured} onClick={() => void generate()}>
           ✨ ให้ AI ออกแบบ {variants} แบบ
         </button>
       </Section>
@@ -271,7 +272,7 @@ export function AiPanel() {
       <Section title="ให้ AI ปรับเลเยอร์ที่เลือก">
         <p className="muted small">เลือก {sel} เลเยอร์ · AI แก้ได้เฉพาะเลเยอร์ที่เลือก และไม่เปลี่ยนข้อความบังคับของลูกค้า</p>
         <textarea rows={2} value={editText} lang="th" onChange={(e) => setEditText(e.target.value)} placeholder="เช่น ทำหัวข้อให้ใหญ่ขึ้นและเป็นสีทอง เพิ่มเส้นขอบขาว" />
-        <button className="btn" disabled={!sel || !editText.trim() || !status?.claude.configured} onClick={() => void editSelected()}>
+        <button className="btn" disabled={!sel || !editText.trim() || !layout?.configured} onClick={() => void editSelected()}>
           ปรับด้วย AI
         </button>
       </Section>

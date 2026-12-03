@@ -2,7 +2,7 @@ import { loadConfig } from './config';
 import { createPool, migrate } from './db';
 import { createApp } from './app';
 import { ensureAdmin } from './auth';
-import { ClaudeDesignAi } from './ai/claude';
+import { createDesignAi } from './ai/design-ai';
 import { createImageProvider } from './ai/image-provider';
 
 async function main() {
@@ -12,9 +12,9 @@ async function main() {
   if (applied.length) console.log(`[natta] migrations: ${applied.join(', ')}`);
   if (await ensureAdmin(cfg, db)) console.log(`[natta] สร้างบัญชีผู้ดูแลระบบ "${cfg.adminUsername}" แล้ว`);
 
-  const ai = cfg.anthropicApiKey ? new ClaudeDesignAi(cfg.anthropicApiKey, cfg.claudeModel) : null;
+  const ai = createDesignAi(cfg);
   const images = createImageProvider(cfg);
-  console.log(`[natta] Claude: ${ai ? cfg.claudeModel : 'ยังไม่ตั้งค่า (ANTHROPIC_API_KEY)'}`);
+  console.log(`[natta] AI จัดเลย์เอาต์: ${ai ? `${ai.provider} (${ai.model})` : 'ยังไม่ตั้งค่า (OPENAI_API_KEY หรือ ANTHROPIC_API_KEY)'}`);
   console.log(`[natta] Image provider: ${images ? `${images.name} (${images.model})` : 'ปิดใช้งาน'}`);
 
   const { app } = createApp({ cfg, db, ai, images });

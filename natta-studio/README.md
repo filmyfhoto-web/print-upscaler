@@ -29,7 +29,7 @@
 | ขยายความละเอียด | ✅ แบบคำนวณ (Lanczos) | **ไม่ใช่ AI upscale** — ไม่สร้างรายละเอียดใหม่ ใบหน้าไม่ถูกเปลี่ยน |
 | ลบพื้นหลัง (ไม่ใช้ AI) | ⚠️ จำกัด | ใช้ได้ดีกับพื้นหลังสีเรียบต่อเนื่องจากขอบภาพ (เช่น ฉากถ่ายรูป) — ไม่เหมาะกับพื้นหลังซับซ้อน |
 | โหมดรักษาภาพบุคคลต้นฉบับ | ✅ | ภาพที่ตั้งค่านี้: ห้าม AI แก้เนื้อภาพ, outpaint จะวางพิกเซลต้นฉบับทับคืน 100% |
-| AI ออกแบบเลย์เอาต์ (Claude) — prompt ไทย, รูป/โลโก้/ภาพอ้างอิง, หน่วย, แนว, โทนสี, หลายแบบ → JSON ตรวจ schema → เลเยอร์จริง | 🟡 โค้ดครบ + ทดสอบด้วย test double | **ยังไม่ได้ทดสอบกับ API จริง** (ไม่มี API Key ในสภาพแวดล้อมพัฒนา) |
+| AI ออกแบบเลย์เอาต์ (**GPT หรือ Claude** เลือกได้ด้วย `LAYOUT_PROVIDER`) — prompt ไทย, รูป/โลโก้/ภาพอ้างอิง, หน่วย, แนว, โทนสี, หลายแบบ → JSON ตรวจ schema → เลเยอร์จริง | 🟡 โค้ดครบ + ทดสอบด้วย test double | **ยังไม่ได้ทดสอบกับ API จริง** (ไม่มี API Key ในสภาพแวดล้อมพัฒนา) |
 | AI สร้างพื้นหลังไร้ข้อความ, แก้บางส่วน (inpaint), ขยายฉาก (outpaint), แก้เลเยอร์ที่เลือก | 🟡 เหมือนข้างบน | ผู้ให้บริการภาพสลับได้: `openai` / `gemini` |
 | จำกัดค่าใช้จ่าย AI (รายวัน / รายเดือน / ต่อคน) + บันทึกการใช้งาน | ✅ | ทดสอบแล้ว |
 | ตัวติดตั้ง Windows (.exe) / macOS (.dmg) | 🟡 สร้างผ่าน GitHub Actions | Linux AppImage สร้างและทดสอบในเครื่องพัฒนาแล้ว; Windows/macOS **ยังไม่ได้ลงนาม (code signing)** — Windows SmartScreen / macOS Gatekeeper จะเตือน |
@@ -69,7 +69,7 @@ npm run dev:desktop    # แอป Electron (เปิด dev:web ไว้ก�
 npm run typecheck
 TEST_DATABASE_URL=postgresql://natta:natta@localhost:5432/natta_test npm test
 ```
-ชุดทดสอบ: shared (15), engine (14), desktop (11), server (18 — ใช้ PostgreSQL จริง; AI ภายนอกใช้ test double เฉพาะในไฟล์ทดสอบ)
+ชุดทดสอบ: shared (15), engine (14), desktop (11), server (22 — ใช้ PostgreSQL จริง; AI ภายนอกใช้ test double เฉพาะในไฟล์ทดสอบ)
 
 ### 4) สร้างตัวติดตั้ง
 ```bash
@@ -91,7 +91,8 @@ npm run dist:linux    # บน Linux  → *.AppImage
 ขั้นตอน: Render Dashboard → **New → Blueprint** → เลือก repo นี้ → กรอกค่าที่ระบบถาม:
 - `ADMIN_PASSWORD` — รหัสผ่านผู้ดูแลคนแรก
 - `CORS_ORIGINS` — URL ของ `natta-studio-web` (เช่น `https://natta-studio-web.onrender.com`)
-- `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` — เก็บที่ Backend เท่านั้น
+- `OPENAI_API_KEY` — Key เดียวใช้ได้ทั้ง AI จัดเลย์เอาต์ (GPT) และสร้างภาพ (ต้องเป็น API Key จาก platform.openai.com ที่เติมเครดิตแล้ว — แพ็กเกจ ChatGPT Plus/Pro ใช้แทนไม่ได้)
+- `ANTHROPIC_API_KEY` — ไม่บังคับ ถ้าต้องการใช้ Claude จัดเลย์เอาต์แทน (ตั้ง `LAYOUT_PROVIDER=claude`)
 
 ตรวจ: `https://<api>.onrender.com/api/health` ต้องตอบ `{"ok":true}`
 แอปเดสก์ท็อป: เมนูเข้าสู่ระบบ → ใส่ URL เซิร์ฟเวอร์ของ `natta-studio-api`
@@ -104,7 +105,10 @@ npm run dist:linux    # บน Linux  → *.AppImage
 | `JWT_SECRET` | (ต้องตั้งใน production ≥ 32 ตัว) | ลงนาม token |
 | `CORS_ORIGINS` | ว่าง | โดเมนหน้าเว็บที่อนุญาต (คั่นด้วย `,`) |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | ว่าง | บัญชีผู้ดูแลแรก |
-| `ANTHROPIC_API_KEY` / `CLAUDE_MODEL` | — / `claude-opus-5-5` | AI จัดเลย์เอาต์ |
+| `LAYOUT_PROVIDER` | ตาม Key ที่มี | AI จัดเลย์เอาต์: `openai` / `claude` / `none` |
+| `OPENAI_LAYOUT_MODEL` | `gpt-6.2-sol` | โมเดล GPT สำหรับจัดเลย์เอาต์ |
+| `OPENAI_INPUT_USD_PER_MTOK` / `OPENAI_OUTPUT_USD_PER_MTOK` | 5 / 30 | ราคาประมาณการ GPT (ตั้งสูงเผื่อไว้ — ปรับให้ตรงราคาจริง) |
+| `ANTHROPIC_API_KEY` / `CLAUDE_MODEL` | — / `claude-opus-5-5` | AI จัดเลย์เอาต์ด้วย Claude (ทางเลือก) |
 | `IMAGE_PROVIDER` | ตาม Key ที่มี | `openai` / `gemini` / `none` |
 | `OPENAI_API_KEY` / `OPENAI_IMAGE_MODEL` | — / `gpt-image-2` | สร้าง/แก้ภาพ |
 | `GEMINI_API_KEY` / `GEMINI_IMAGE_MODEL` | — / `gemini-2.5-flash-image` | สร้าง/แก้ภาพ (ทางเลือก) |
@@ -136,6 +140,6 @@ natta-studio/
 NATTA AI DESIGN STUDIO is a Thai-language print design app (Electron desktop + web) with a Node/Express + PostgreSQL backend deployable to Render.
 - **Canvas and typography.** Fabric.js canvas in real millimetres; real Thai text layers with multi-stroke outlines, gradients, curves and custom fonts.
 - **Export.** Tiled rendering for very large prints. PNG/JPG/TIFF with embedded DPI. Real CMYK conversion via libvips/LittleCMS: a generic profile by default, or a supplied ICC. Raster PDF with trim and bleed boxes. SVG with vector text and shapes.
-- **AI.** Claude generates layouts as schema-validated JSON that become real layers. A swappable image provider (OpenAI/Gemini) makes text-free backgrounds and inpaint/outpaint, with a "preserve original person" mode.
+- **AI.** GPT or Claude (selectable via `LAYOUT_PROVIDER`) generates layouts as schema-validated JSON that become real layers. A swappable image provider (OpenAI/Gemini) makes text-free backgrounds and inpaint/outpaint, with a "preserve original person" mode.
 - **Spending limits.** Daily, monthly and per-user AI caps.
 - **Honest status.** The AI features are implemented and covered by tests with test doubles, but have **not yet been exercised against the live APIs**. Upscaling is Lanczos (non-generative). Background removal only handles flat backdrops. Windows/macOS installers are built by CI and are unsigned.

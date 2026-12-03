@@ -29,6 +29,8 @@ export interface AiDesignVariant {
 }
 
 export interface AiStatus {
+  /** AI จัดเลย์เอาต์ (Claude หรือ GPT) — เซิร์ฟเวอร์รุ่นเก่าส่งมาแค่ claude */
+  layout?: { configured: boolean; provider?: 'anthropic' | 'openai'; model?: string };
   claude: { configured: boolean; model?: string };
   imageProvider: { configured: boolean; name?: string; model?: string };
   usage: AiUsageSummary;

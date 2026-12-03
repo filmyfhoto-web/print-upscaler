@@ -21,6 +21,11 @@ export interface Config {
   adminPassword: string;
   anthropicApiKey: string;
   claudeModel: string;
+  /** ผู้ให้บริการ AI จัดเลย์เอาต์ */
+  layoutProvider: 'claude' | 'openai' | 'none';
+  openaiLayoutModel: string;
+  openaiInputUsdPerMTok: number;
+  openaiOutputUsdPerMTok: number;
   imageProvider: 'openai' | 'gemini' | 'none';
   openaiApiKey: string;
   openaiImageModel: string;
@@ -43,6 +48,8 @@ export function loadConfig(env = process.env): Config {
   }
   const provider = (env.IMAGE_PROVIDER ?? (env.OPENAI_API_KEY ? 'openai' : env.GEMINI_API_KEY ? 'gemini' : 'none')) as Config['imageProvider'];
   if (!['openai', 'gemini', 'none'].includes(provider)) throw new Error('IMAGE_PROVIDER ต้องเป็น openai, gemini หรือ none');
+  const layoutProvider = (env.LAYOUT_PROVIDER || (env.ANTHROPIC_API_KEY ? 'claude' : env.OPENAI_API_KEY ? 'openai' : 'none')) as Config['layoutProvider'];
+  if (!['claude', 'openai', 'none'].includes(layoutProvider)) throw new Error('LAYOUT_PROVIDER ต้องเป็น claude, openai หรือ none');
   return {
     port: num('PORT', 8787),
     databaseUrl: env.DATABASE_URL ?? 'postgresql://natta:natta@localhost:5432/natta',
@@ -55,6 +62,11 @@ export function loadConfig(env = process.env): Config {
     adminPassword: env.ADMIN_PASSWORD ?? '',
     anthropicApiKey: env.ANTHROPIC_API_KEY ?? '',
     claudeModel: env.CLAUDE_MODEL ?? 'claude-opus-5-5',
+    layoutProvider,
+    openaiLayoutModel: env.OPENAI_LAYOUT_MODEL || 'gpt-6.2-sol',
+    // ค่าเริ่มต้นตั้งไว้สูงเผื่อ เพื่อให้ระบบจำกัดงบประมาณการเกินจริงแทนที่จะต่ำกว่าจริง — ปรับตามราคาจริงของโมเดลที่ใช้
+    openaiInputUsdPerMTok: num('OPENAI_INPUT_USD_PER_MTOK', 5),
+    openaiOutputUsdPerMTok: num('OPENAI_OUTPUT_USD_PER_MTOK', 30),
     imageProvider: provider,
     openaiApiKey: env.OPENAI_API_KEY ?? '',
     openaiImageModel: env.OPENAI_IMAGE_MODEL ?? 'gpt-image-2',

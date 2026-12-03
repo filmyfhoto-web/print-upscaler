@@ -22,6 +22,7 @@ const SCHEMA = 'natta_studio_test';
 const FONT = path.resolve(__dirname, '../../desktop/public/fonts/Prompt-Regular.ttf');
 
 class TestDesignAi implements DesignAi {
+  readonly provider = 'anthropic' as const;
   readonly model = 'test-double';
   lastRequest: LayoutRequest | null = null;
   async generateLayouts(req: LayoutRequest) {

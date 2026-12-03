@@ -45,7 +45,7 @@ apps/desktop      React 19 + Fabric.js 7 + zustand; runs as an Electron app (Win
   - `contextIsolation`, `sandbox`, no `nodeIntegration`; the preload exposes only `window.natta`.
   - The main process reads/writes only files and folders the user chose through a system dialog, or opened from a .natta file (`grantFile`/`grantedFolders` in `electron/main.ts`).
 - **AI:**
-  - Claude returns JSON per the `AiLayoutResponse` schema (structured output).
+  - The layout AI (GPT via `openai-design.ts` or Claude via `claude.ts`, chosen by `LAYOUT_PROVIDER` in `design-ai.ts`) returns JSON per the `AiLayoutResponse` schema (structured output). Both share one system prompt and one schema.
   - The server validates it, then turns it into real layers (`aiVariantToDocument`).
   - Generated backgrounds are ordered with "no text" in the prompt.
 

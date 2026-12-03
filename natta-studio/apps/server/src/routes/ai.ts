@@ -65,6 +65,8 @@ export function aiRoutes(ctx: AppContext): Router {
     ctx.auth,
     ah(async (req: AuthedRequest, res) => {
       res.json({
+        layout: ctx.ai ? { configured: true, provider: ctx.ai.provider, model: ctx.ai.model } : { configured: false },
+        // ชื่อเดิม (แอปรุ่นก่อน) — ค่าเดียวกับ layout
         claude: ctx.ai ? { configured: true, model: ctx.ai.model } : { configured: false },
         imageProvider: ctx.images ? { configured: true, name: ctx.images.name, model: ctx.images.model } : { configured: false },
         usage: await ctx.budget.summary(req.user!.id),
@@ -77,7 +79,7 @@ export function aiRoutes(ctx: AppContext): Router {
     '/ai/design',
     ctx.auth,
     ah(async (req: AuthedRequest, res) => {
-      if (!ctx.ai) throw new HttpError(503, 'ยังไม่ได้ตั้งค่า ANTHROPIC_API_KEY ที่ Backend จึงใช้ AI ออกแบบไม่ได้');
+      if (!ctx.ai) throw new HttpError(503, 'ยังไม่ได้ตั้งค่า AI จัดเลย์เอาต์ที่ Backend (OPENAI_API_KEY หรือ ANTHROPIC_API_KEY) จึงใช้ AI ออกแบบไม่ได้');
       const body = AiDesignBody.parse(req.body);
       const userId = req.user!.id;
 
@@ -102,7 +104,7 @@ export function aiRoutes(ctx: AppContext): Router {
       const estInput = 4000 + images.length * 1800;
       const estOutput = 6000 + body.variants * 4000;
       const estImages = body.allowGeneratedBackground && ctx.images ? body.variants : 0;
-      await ctx.budget.assertWithin(userId, ctx.budget.claudeCost(estInput, estOutput) + ctx.budget.imageCost(estImages));
+      await ctx.budget.assertWithin(userId, ctx.budget.designCost(ctx.ai.provider, estInput, estOutput) + ctx.budget.imageCost(estImages));
 
       let result;
       try {
@@ -119,11 +121,11 @@ export function aiRoutes(ctx: AppContext): Router {
           allowExtraCopy: body.allowExtraCopy,
         });
       } catch (e) {
-        await ctx.budget.record({ userId, provider: 'anthropic', operation: 'design', model: ctx.ai.model, costUsd: 0, ok: false, detail: (e as Error).message });
+        await ctx.budget.record({ userId, provider: ctx.ai.provider, operation: 'design', model: ctx.ai.model, costUsd: 0, ok: false, detail: (e as Error).message });
         throw e;
       }
-      const claudeCost = ctx.budget.claudeCost(result.inputTokens, result.outputTokens);
-      await ctx.budget.record({ userId, provider: 'anthropic', operation: 'design', model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens, costUsd: claudeCost, ok: true });
+      const designCost = ctx.budget.designCost(ctx.ai.provider, result.inputTokens, result.outputTokens);
+      await ctx.budget.record({ userId, provider: ctx.ai.provider, operation: 'design', model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens, costUsd: designCost, ok: true });
 
       const variants = [];
       for (const v of result.data.variants) {
@@ -155,7 +157,7 @@ export function aiRoutes(ctx: AppContext): Router {
         });
         variants.push({ title: v.title, concept: v.concept, document, warnings: [...extraWarnings, ...report.warnings], restoredTexts: report.restoredTexts });
       }
-      res.json({ variants, usage: { model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens, costUsd: claudeCost } });
+      res.json({ variants, usage: { model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens, costUsd: designCost } });
     }),
   );
 
@@ -164,22 +166,22 @@ export function aiRoutes(ctx: AppContext): Router {
     '/ai/edit',
     ctx.auth,
     ah(async (req: AuthedRequest, res) => {
-      if (!ctx.ai) throw new HttpError(503, 'ยังไม่ได้ตั้งค่า ANTHROPIC_API_KEY ที่ Backend');
+      if (!ctx.ai) throw new HttpError(503, 'ยังไม่ได้ตั้งค่า AI จัดเลย์เอาต์ที่ Backend (OPENAI_API_KEY หรือ ANTHROPIC_API_KEY)');
       const body = z
         .object({ document: DesignDocumentSchema, selectedIds: z.array(z.string()).min(1, 'กรุณาเลือกวัตถุที่ต้องการแก้'), instruction: z.string().min(2).max(2000) })
         .parse(req.body);
       const userId = req.user!.id;
-      await ctx.budget.assertWithin(userId, ctx.budget.claudeCost(8000, 6000));
+      await ctx.budget.assertWithin(userId, ctx.budget.designCost(ctx.ai.provider, 8000, 6000));
       const summary = documentToAiSummary(body.document, body.selectedIds);
       let result;
       try {
         result = await ctx.ai.editLayers({ instruction: body.instruction, summary, selectedIds: body.selectedIds });
       } catch (e) {
-        await ctx.budget.record({ userId, provider: 'anthropic', operation: 'edit', model: ctx.ai.model, costUsd: 0, ok: false, detail: (e as Error).message });
+        await ctx.budget.record({ userId, provider: ctx.ai.provider, operation: 'edit', model: ctx.ai.model, costUsd: 0, ok: false, detail: (e as Error).message });
         throw e;
       }
-      const cost = ctx.budget.claudeCost(result.inputTokens, result.outputTokens);
-      await ctx.budget.record({ userId, provider: 'anthropic', operation: 'edit', model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens, costUsd: cost, ok: true });
+      const cost = ctx.budget.designCost(ctx.ai.provider, result.inputTokens, result.outputTokens);
+      await ctx.budget.record({ userId, provider: ctx.ai.provider, operation: 'edit', model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens, costUsd: cost, ok: true });
       const applied = applyAiEdits(body.document, result.data, body.selectedIds);
       res.json({ document: applied.document, summary: result.data.summary, warnings: applied.warnings, usage: { costUsd: cost } });
     }),

@@ -38,6 +38,8 @@ export interface AiCallResult<T> {
 
 /** อินเทอร์เฟซของ AI ออกแบบ (แยกเพื่อเปลี่ยนผู้ให้บริการหรือทดสอบได้) */
 export interface DesignAi {
+  /** ผู้ให้บริการ ใช้คิดค่าใช้จ่ายและบันทึกการใช้งาน */
+  readonly provider: 'anthropic' | 'openai';
   readonly model: string;
   generateLayouts(req: LayoutRequest): Promise<AiCallResult<AiLayoutResponse>>;
   editLayers(req: { instruction: string; summary: unknown; selectedIds: string[] }): Promise<AiCallResult<AiEditResponse>>;
@@ -95,7 +97,22 @@ export function buildLayoutUserText(req: LayoutRequest): string {
   return lines.join('\n');
 }
 
+/** ข้อความคำสั่งแก้ไขเลเยอร์ที่เลือก (ใช้ร่วมกันทุกผู้ให้บริการ) */
+export function buildEditUserText(req: { instruction: string; summary: unknown; selectedIds: string[] }): string {
+  return [
+    'นี่คือข้อมูลงานออกแบบปัจจุบัน (JSON):',
+    JSON.stringify(req.summary),
+    '',
+    `เลเยอร์ที่ผู้ใช้เลือกให้แก้: ${req.selectedIds.join(', ')}`,
+    'แก้ไขเฉพาะเลเยอร์ที่เลือกเท่านั้น เลเยอร์อื่นห้ามแตะ ห้ามเปลี่ยนข้อความที่อยู่ใน requiredTexts',
+    'ฟิลด์ที่ไม่เปลี่ยนให้ใส่ null',
+    '',
+    `คำสั่งจากผู้ใช้: ${req.instruction}`,
+  ].join('\n');
+}
+
 export class ClaudeDesignAi implements DesignAi {
+  readonly provider = 'anthropic' as const;
   private client: Anthropic;
   constructor(apiKey: string, readonly model: string) {
     this.client = new Anthropic({ apiKey, maxRetries: 2, timeout: 5 * 60_000 });
@@ -152,16 +169,6 @@ export class ClaudeDesignAi implements DesignAi {
   }
 
   async editLayers(req: { instruction: string; summary: unknown; selectedIds: string[] }): Promise<AiCallResult<AiEditResponse>> {
-    const text = [
-      'นี่คือข้อมูลงานออกแบบปัจจุบัน (JSON):',
-      JSON.stringify(req.summary),
-      '',
-      `เลเยอร์ที่ผู้ใช้เลือกให้แก้: ${req.selectedIds.join(', ')}`,
-      'แก้ไขเฉพาะเลเยอร์ที่เลือกเท่านั้น เลเยอร์อื่นห้ามแตะ ห้ามเปลี่ยนข้อความที่อยู่ใน requiredTexts',
-      'ฟิลด์ที่ไม่เปลี่ยนให้ใส่ null',
-      '',
-      `คำสั่งจากผู้ใช้: ${req.instruction}`,
-    ].join('\n');
-    return this.call(AiEditResponseSchema, LAYOUT_SYSTEM_PROMPT, [{ type: 'text', text }], 16000);
+    return this.call(AiEditResponseSchema, LAYOUT_SYSTEM_PROMPT, [{ type: 'text', text: buildEditUserText(req) }], 16000);
   }
 }
