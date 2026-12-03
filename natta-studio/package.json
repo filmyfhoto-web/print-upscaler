@@ -1,0 +1,29 @@
+{
+  "name": "natta-ai-design-studio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "NATTA AI DESIGN STUDIO — โปรแกรมออกแบบป้ายและงานพิมพ์ด้วย AI สำหรับ NATTA GROUP",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:server": "npm run dev -w @natta/server",
+    "dev:web": "npm run dev -w @natta/desktop",
+    "dev:desktop": "npm run electron:dev -w @natta/desktop",
+    "build": "npm run build -w @natta/server && npm run build -w @natta/desktop",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "dist:win": "npm run dist:win -w @natta/desktop",
+    "dist:mac": "npm run dist:mac -w @natta/desktop",
+    "dist:linux": "npm run dist:linux -w @natta/desktop"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "typescript": "~5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

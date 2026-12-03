@@ -1,0 +1,43 @@
+import type { ImageProcessOp } from '@natta/shared';
+import { assets, type StoredAsset } from './assets';
+import { api } from './api';
+import { bridge } from './platform';
+
+/**
+ * ปรับภาพแบบถาวร (ไม่ใช้ AI สร้างภาพ) ด้วย libvips
+ * - แอปเดสก์ท็อป: ประมวลผลในเครื่อง (ไม่ส่งภาพลูกค้าออกนอกเครื่อง)
+ * - เว็บ: ส่งให้เซิร์ฟเวอร์ของร้านประมวลผล (ต้องเข้าสู่ระบบ)
+ */
+export async function processAsset(assetId: string, ops: ImageProcessOp[], name: string): Promise<StoredAsset> {
+  const src = await assets.load(assetId);
+  if (src.mime === 'image/svg+xml') throw new Error('ภาพ SVG เป็นเวกเตอร์ ไม่ต้องปรับความละเอียด');
+  if (bridge) {
+    const out = await bridge.processImage(await src.blob.arrayBuffer(), ops);
+    return assets.addLocal(new Blob([out], { type: 'image/png' }), name);
+  }
+  if (!api.loggedIn) throw new Error('การปรับภาพในโหมดเว็บต้องเข้าสู่ระบบเซิร์ฟเวอร์ (หรือใช้แอปเดสก์ท็อป)');
+  const [serverId] = Object.values(await assets.uploadLocal([assetId]));
+  const info = await api.processImage(serverId ?? assetId, ops, name);
+  const a = await assets.load(info.id);
+  a.name = name;
+  return a;
+}
+
+/** ส่งภาพขึ้นเซิร์ฟเวอร์ (ถ้ายังเป็นไฟล์ในเครื่อง) แล้วคืน id บนเซิร์ฟเวอร์ */
+export async function ensureServerAsset(assetId: string): Promise<string> {
+  if (!assetId.startsWith('local_')) return assetId;
+  const map = await assets.uploadLocal([assetId]);
+  return map[assetId] ?? assetId;
+}
+
+/** ภาพที่ AI แก้บางส่วน / ขยายฉากหลัง (ต้องเข้าสู่ระบบ — ค่าใช้จ่ายคิดที่เซิร์ฟเวอร์) */
+export async function aiImageEdit(assetId: string, body: { mode: 'inpaint' | 'outpaint'; prompt: string; mask?: string; extend?: { top: number; right: number; bottom: number; left: number }; preserveOriginal: boolean }): Promise<StoredAsset> {
+  if (!api.loggedIn) throw new Error('กรุณาเข้าสู่ระบบก่อนใช้ AI');
+  const id = await ensureServerAsset(assetId);
+  const info = await api.aiImageEdit({ assetId: id, ...body });
+  return assets.load(info.id);
+}
+
+export function assetIdFromSrc(src: string): string | null {
+  return src.startsWith('asset:') ? src.slice(6) : null;
+}

@@ -1,0 +1,687 @@
+import { useEffect, useState } from 'react';
+import type { Layer, TextLayer, ShapeLayer, ImageLayer, TextStroke, Shadow, ImageAdjust } from '@natta/shared';
+import { effectiveDpi, findOrphanMarks, normalizeThai, formatLength } from '@natta/shared';
+import { useEditor } from '../hooks';
+import { fonts } from '../editor/fonts';
+import { Field, NumberInput, ColorInput, FillEditor, Section } from './ui';
+import { useApp, reportError, runBusy } from '../store/app';
+import { processAsset, aiImageEdit, assetIdFromSrc } from '../lib/imagetools';
+import { setBackgroundFromFile } from '../commands';
+import { MaskPainter } from '../dialogs/MaskPainter';
+
+const WEIGHT_LABEL: Record<number, string> = { 100: 'บางมาก', 200: 'บาง', 300: 'เบา', 400: 'ปกติ', 500: 'กลาง', 600: 'กึ่งหนา', 700: 'หนา', 800: 'หนามาก', 900: 'ดำ' };
+
+function useFontList() {
+  const [list, setList] = useState(fonts.families());
+  useEffect(() => fonts.onChange(() => setList(fonts.families())) as () => void, []);
+  return list;
+}
+
+export function PropertiesPanel() {
+  const { ed, v } = useEditor();
+  if (!ed) return <div className="empty">ยังไม่มีงานที่เปิดอยู่</div>;
+  void v;
+  const sel = ed.selectedObjects();
+  if (ed.cropping) return <CropPanel />;
+  if (sel.length === 0) return <DocumentPanel />;
+  const layer = ed.selectedLayer();
+  return (
+    <div className="props">
+      {sel.length > 1 && <MultiPanel count={sel.length} />}
+      {layer && <GeometrySection layer={layer} />}
+      {layer?.type === 'text' && <TextSection layer={layer} />}
+      {layer?.type === 'shape' && <ShapeSection layer={layer} />}
+      {layer?.type === 'image' && <ImageSection layer={layer} />}
+      {layer && <EffectsSection layer={layer} />}
+      {layer?.type === 'group' && (
+        <Section title="กลุ่ม">
+          <button className="btn" onClick={() => ed.ungroup()}>
+            แยกกลุ่ม (Ctrl+Shift+G)
+          </button>
+        </Section>
+      )}
+    </div>
+  );
+}
+
+function CropPanel() {
+  const { ed } = useEditor();
+  return (
+    <div className="props">
+      <Section title="ครอปภาพ">
+        <p className="muted">ลากกรอบสีส้มเพื่อเลือกพื้นที่ที่ต้องการ แล้วกด "ใช้การครอป"</p>
+        <div className="row">
+          <button className="btn primary" onClick={() => ed?.finishCrop(true)}>
+            ใช้การครอป (Enter)
+          </button>
+          <button className="btn" onClick={() => ed?.finishCrop(false)}>
+            ยกเลิก (Esc)
+          </button>
+        </div>
+      </Section>
+    </div>
+  );
+}
+
+function MultiPanel({ count }: { count: number }) {
+  const { ed } = useEditor();
+  if (!ed) return null;
+  return (
+    <Section title={`เลือก ${count} วัตถุ`}>
+      <AlignButtons />
+      <div className="row">
+        <button className="btn small" disabled={count < 3} onClick={() => ed.distribute('h')} title="กระจายระยะห่างเท่ากันแนวนอน">
+          ⇔ กระจายแนวนอน
+        </button>
+        <button className="btn small" disabled={count < 3} onClick={() => ed.distribute('v')} title="กระจายระยะห่างเท่ากันแนวตั้ง">
+          ⇕ กระจายแนวตั้ง
+        </button>
+      </div>
+      <div className="row">
+        <button className="btn small" onClick={() => ed.group()}>
+          จัดกลุ่ม (Ctrl+G)
+        </button>
+        <button className="btn small" onClick={() => ed.toggleLock()}>
+          ล็อก/ปลดล็อก
+        </button>
+      </div>
+    </Section>
+  );
+}
+
+function AlignButtons() {
+  const { ed } = useEditor();
+  const [to, setTo] = useState<'selection' | 'page'>('page');
+  if (!ed) return null;
+  const n = ed.selectedObjects().length;
+  const target = n > 1 ? to : 'page';
+  const b = (k: Parameters<typeof ed.align>[0], label: string, icon: string) => (
+    <button className="icon-btn" title={label} onClick={() => ed.align(k, target)}>
+      {icon}
+    </button>
+  );
+  return (
+    <div className="align">
+      {n > 1 && (
+        <div className="seg small">
+          <button className={to === 'page' ? 'on' : ''} onClick={() => setTo('page')}>
+            เทียบหน้างาน
+          </button>
+          <button className={to === 'selection' ? 'on' : ''} onClick={() => setTo('selection')}>
+            เทียบกันเอง
+          </button>
+        </div>
+      )}
+      <div className="row tight">
+        {b('left', 'ชิดซ้าย', '⫷')}
+        {b('hcenter', 'กึ่งกลางแนวนอน', '⇹')}
+        {b('right', 'ชิดขวา', '⫸')}
+        {b('top', 'ชิดบน', '⊤')}
+        {b('vcenter', 'กึ่งกลางแนวตั้ง', '⇳')}
+        {b('bottom', 'ชิดล่าง', '⊥')}
+      </div>
+    </div>
+  );
+}
+
+function GeometrySection({ layer }: { layer: Layer }) {
+  const { ed } = useEditor();
+  const [lockRatio, setLockRatio] = useState(true);
+  if (!ed) return null;
+  const ratio = layer.width / layer.height;
+  return (
+    <Section
+      title="ตำแหน่งและขนาด"
+      right={
+        <span className="row tight">
+          <button className="icon-btn" title={layer.locked ? 'ปลดล็อก' : 'ล็อก'} onClick={() => ed.toggleLock()}>
+            {layer.locked ? '🔒' : '🔓'}
+          </button>
+        </span>
+      }
+    >
+      <AlignButtons />
+      <div className="grid2">
+        <Field label="X (มม.)" inline>
+          <NumberInput value={layer.x} onChange={(x) => ed.updateGeometry({ x })} disabled={layer.locked} />
+        </Field>
+        <Field label="Y (มม.)" inline>
+          <NumberInput value={layer.y} onChange={(y) => ed.updateGeometry({ y })} disabled={layer.locked} />
+        </Field>
+        <Field label="กว้าง" inline>
+          <NumberInput value={layer.width} min={0.1} onChange={(w) => ed.updateGeometry(lockRatio || layer.type === 'text' ? { width: w, height: w / ratio } : { width: w })} disabled={layer.locked} />
+        </Field>
+        <Field label="สูง" inline>
+          <NumberInput value={layer.height} min={0.1} onChange={(h) => ed.updateGeometry(lockRatio || layer.type === 'text' ? { height: h, width: h * ratio } : { height: h })} disabled={layer.locked} />
+        </Field>
+        <Field label="หมุน" inline>
+          <NumberInput value={layer.rotation} onChange={(r) => ed.updateGeometry({ rotation: r })} suffix="°" disabled={layer.locked} />
+        </Field>
+        <label className="check">
+          <input type="checkbox" checked={lockRatio} onChange={(e) => setLockRatio(e.target.checked)} disabled={layer.type === 'text'} /> ล็อกสัดส่วน
+        </label>
+      </div>
+      <div className="muted small">
+        ขนาดจริง {formatLength(layer.width, 'cm')} × {formatLength(layer.height, 'cm')}
+      </div>
+      <div className="row">
+        <button className="btn small" onClick={() => ed.flip('x')}>
+          ⇋ พลิกซ้าย-ขวา
+        </button>
+        <button className="btn small" onClick={() => ed.flip('y')}>
+          ⇵ พลิกบน-ล่าง
+        </button>
+      </div>
+      <div className="row">
+        <button className="btn small" onClick={() => ed.zOrder('front')} title="Ctrl+Shift+]">
+          ไว้หน้าสุด
+        </button>
+        <button className="btn small" onClick={() => ed.zOrder('forward')} title="Ctrl+]">
+          เลื่อนขึ้น
+        </button>
+        <button className="btn small" onClick={() => ed.zOrder('backward')} title="Ctrl+[">
+          เลื่อนลง
+        </button>
+        <button className="btn small" onClick={() => ed.zOrder('back')} title="Ctrl+Shift+[">
+          ไว้หลังสุด
+        </button>
+      </div>
+      <Field label="บทบาทเลเยอร์ (ใช้กับ AI และการตรวจงาน)" inline>
+        <select value={layer.role} onChange={(e) => ed.setRole(e.target.value as Layer['role'])}>
+          <option value="background">พื้นหลัง</option>
+          <option value="photo">ภาพบุคคล/ภาพถ่าย</option>
+          <option value="logo">โลโก้</option>
+          <option value="text">ข้อความ</option>
+          <option value="frame">กรอบ</option>
+          <option value="graphic">กราฟิก</option>
+        </select>
+      </Field>
+    </Section>
+  );
+}
+
+function TextSection({ layer }: { layer: TextLayer }) {
+  const { ed } = useEditor();
+  const families = useFontList();
+  const [draft, setDraft] = useState(layer.text);
+  useEffect(() => setDraft(layer.text), [layer.id, layer.text]);
+  if (!ed) return null;
+  const weights = fonts.weights(layer.fontFamily);
+  const orphans = findOrphanMarks(layer.text);
+  const needsFix = normalizeThai(layer.text) !== layer.text;
+  const fontOk = fonts.has(layer.fontFamily);
+  return (
+    <>
+      <Section title="ข้อความ">
+        <textarea
+          className="text-edit"
+          value={draft}
+          rows={Math.min(6, draft.split('\n').length + 1)}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => draft !== layer.text && ed.updateText({ text: draft })}
+          lang="th"
+        />
+        {(orphans.length > 0 || needsFix) && (
+          <div className="warn">
+            ⚠ พบสระ/วรรณยุกต์ผิดตำแหน่ง{orphans.length ? ` ${orphans.length} จุด` : ''}
+            {needsFix && (
+              <button className="btn small" onClick={() => useApp.getState().toast('info', `แก้ไข ${ed.fixThaiOrder()} ข้อความ`)}>
+                แก้ลำดับอัตโนมัติ
+              </button>
+            )}
+          </div>
+        )}
+        <Field label="ฟอนต์">
+          <select value={layer.fontFamily} onChange={(e) => void ed.updateText({ fontFamily: e.target.value })} style={{ fontFamily: layer.fontFamily }}>
+            {!fontOk && <option value={layer.fontFamily}>{layer.fontFamily} (ไม่พบฟอนต์!)</option>}
+            {families.map((f) => (
+              <option key={f} value={f} style={{ fontFamily: f }}>
+                {f}
+                {fonts.isBundled(f) ? '' : ' (อัปโหลด)'}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <div className="grid2">
+          <Field label="ขนาด (pt)" inline>
+            <NumberInput value={layer.fontSize} min={1} max={5000} onChange={(s) => void ed.updateText({ fontSize: s })} />
+          </Field>
+          <Field label="น้ำหนัก" inline>
+            <select value={String(layer.fontWeight)} onChange={(e) => void ed.updateText({ fontWeight: Number(e.target.value) })}>
+              {weights.map((w) => (
+                <option key={w} value={w}>
+                  {w} {WEIGHT_LABEL[w] ?? ''}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="ระยะตัวอักษร" inline>
+            <NumberInput value={layer.charSpacing} step={10} digits={0} onChange={(c) => void ed.updateText({ charSpacing: c })} />
+          </Field>
+          <Field label="ระยะบรรทัด" inline>
+            <NumberInput value={layer.lineHeight} step={0.05} digits={2} min={0.5} max={4} onChange={(h) => void ed.updateText({ lineHeight: h })} />
+          </Field>
+        </div>
+        <div className="row">
+          <div className="seg small">
+            {(['left', 'center', 'right'] as const).map((a) => (
+              <button key={a} className={layer.textAlign === a ? 'on' : ''} onClick={() => void ed.updateText({ textAlign: a })}>
+                {a === 'left' ? 'ชิดซ้าย' : a === 'center' ? 'กึ่งกลาง' : 'ชิดขวา'}
+              </button>
+            ))}
+          </div>
+          <button className={`icon-btn ${layer.fontStyle === 'italic' ? 'on' : ''}`} title="ตัวเอียง" onClick={() => void ed.updateText({ fontStyle: layer.fontStyle === 'italic' ? 'normal' : 'italic' })}>
+            <i>I</i>
+          </button>
+          <button className={`icon-btn ${layer.underline ? 'on' : ''}`} title="ขีดเส้นใต้" onClick={() => void ed.updateText({ underline: !layer.underline })}>
+            <u>U</u>
+          </button>
+        </div>
+        <Field label={`ข้อความโค้ง (${layer.curve})`}>
+          <input type="range" min={-100} max={100} value={layer.curve} onChange={(e) => void ed.updateText({ curve: Number(e.target.value) })} disabled={layer.text.includes('\n')} />
+        </Field>
+        {layer.text.includes('\n') && layer.curve === 0 && <div className="muted small">ข้อความโค้งใช้ได้กับข้อความบรรทัดเดียว</div>}
+      </Section>
+      <Section title="สีตัวอักษร">
+        <FillEditor value={layer.fill} onChange={(f) => f && void ed.updateText({ fill: f })} />
+      </Section>
+      <StrokesSection strokes={layer.strokes} onChange={(s) => void ed.updateText({ strokes: s })} fontSizePt={layer.fontSize} />
+    </>
+  );
+}
+
+function StrokesSection({ strokes, onChange, fontSizePt }: { strokes: TextStroke[]; onChange: (s: TextStroke[]) => void; fontSizePt: number }) {
+  const defaultWidth = Math.max(0.2, Math.round(fontSizePt * 0.3528 * 0.06 * 10) / 10);
+  return (
+    <Section
+      title={`เส้นขอบตัวอักษร (${strokes.length} ชั้น)`}
+      right={
+        strokes.length < 6 && (
+          <button className="btn small" onClick={() => onChange([...strokes, { color: strokes.length % 2 ? '#102A43' : '#FFFFFF', width: (strokes[strokes.length - 1]?.width ?? 0) + defaultWidth }].sort((a, b) => b.width - a.width))}>
+            + เพิ่มชั้น
+          </button>
+        )
+      }
+    >
+      {strokes.length === 0 && <div className="muted small">ไม่มีเส้นขอบ — กด "เพิ่มชั้น" เพื่อเพิ่มเส้นขอบหลายชั้น</div>}
+      {strokes.map((s, i) => (
+        <div className="row" key={i}>
+          <span className="muted small">ชั้น {i + 1}</span>
+          <ColorInput value={s.color} onChange={(c) => onChange(strokes.map((x, j) => (j === i ? { ...x, color: c } : x)))} />
+          <NumberInput value={s.width} min={0} step={0.1} digits={2} suffix="มม." onChange={(w) => onChange(strokes.map((x, j) => (j === i ? { ...x, width: w } : x)).sort((a, b) => b.width - a.width))} />
+          <button className="icon-btn" title="ลบชั้นนี้" onClick={() => onChange(strokes.filter((_, j) => j !== i))}>
+            −
+          </button>
+        </div>
+      ))}
+      {strokes.length > 1 && <div className="muted small">ชั้นที่ 1 อยู่นอกสุด (กว้างที่สุด)</div>}
+    </Section>
+  );
+}
+
+function ShapeSection({ layer }: { layer: ShapeLayer }) {
+  const { ed } = useEditor();
+  if (!ed) return null;
+  return (
+    <Section title="รูปทรง">
+      {layer.shape !== 'line' && (
+        <Field label="สีพื้น">
+          <FillEditor value={layer.fill} allowNone onChange={(f) => ed.updateAppearance({ fill: f })} />
+        </Field>
+      )}
+      <div className="grid2">
+        <Field label="สีเส้น" inline>
+          <span className="row tight">
+            <input type="checkbox" checked={!!layer.stroke} onChange={(e) => ed.updateAppearance({ stroke: e.target.checked ? '#102A43' : null, strokeWidth: Math.max(layer.strokeWidth, 0.5) })} />
+            {layer.stroke && <ColorInput value={layer.stroke} onChange={(c) => ed.updateAppearance({ stroke: c })} />}
+          </span>
+        </Field>
+        {layer.stroke && (
+          <Field label="ความหนาเส้น" inline>
+            <NumberInput value={layer.strokeWidth} min={0} step={0.1} digits={2} suffix="มม." onChange={(w) => ed.updateAppearance({ strokeWidth: w })} />
+          </Field>
+        )}
+        {layer.stroke && (
+          <Field label="เส้นประ" inline>
+            <select value={layer.strokeDash ? 'dash' : 'solid'} onChange={(e) => ed.updateAppearance({ strokeDash: e.target.value === 'dash' ? [layer.strokeWidth * 3, layer.strokeWidth * 2] : null })}>
+              <option value="solid">เส้นทึบ</option>
+              <option value="dash">เส้นประ</option>
+            </select>
+          </Field>
+        )}
+        {layer.shape === 'rect' && (
+          <Field label="มุมโค้ง" inline>
+            <NumberInput value={layer.cornerRadius} min={0} suffix="มม." onChange={(r) => ed.updateAppearance({ cornerRadius: r })} />
+          </Field>
+        )}
+      </div>
+    </Section>
+  );
+}
+
+function ImageSection({ layer }: { layer: ImageLayer }) {
+  const { ed } = useEditor();
+  const [upFactor, setUpFactor] = useState(2);
+  const [tol, setTol] = useState(30);
+  const [ext, setExt] = useState({ top: 0, right: 0, bottom: 0, left: 0, mode: 'mirror' as 'mirror' | 'edge' | 'blur' | 'color' });
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [painting, setPainting] = useState(false);
+  if (!ed) return null;
+  const dpi = Math.round(effectiveDpi(layer));
+  const assetId = assetIdFromSrc(layer.src);
+  const adjust: ImageAdjust = { brightness: 0, contrast: 0, saturation: 0, blur: 0, grayscale: false, ...(ed.selectedMeta()?.adjust ?? {}) };
+  const dpiClass = dpi >= 150 ? 'ok' : dpi >= 100 ? 'warn' : 'bad';
+
+  const run = (label: string, ops: Parameters<typeof processAsset>[1], keepCrop = true) =>
+    runBusy(label, async () => {
+      if (!assetId) throw new Error('ภาพนี้ไม่ได้อยู่ในคลัง');
+      const a = await processAsset(assetId, ops, `${layer.name} (${label.replace('กำลัง', '').replace('…', '')})`);
+      await ed.replaceImageSource(layer.id, a, keepCrop);
+      useApp.getState().toast('success', `${label.replace('กำลัง', '').replace('…', '')} เสร็จแล้ว (${a.width}×${a.height} px)`);
+    });
+
+  // แปลงระยะขยาย มม. → พิกเซลของภาพ
+  const pxPerMm = (layer.crop?.width ?? layer.naturalWidth) / layer.width;
+
+  return (
+    <>
+      <Section title="รูปภาพ">
+        <div className={`dpi-badge ${dpiClass}`}>
+          ความละเอียดจริงบนงาน: {Math.round(dpi)} DPI ({layer.naturalWidth}×{layer.naturalHeight} px)
+          {dpi < 100 && ' — ต่ำเกินไปสำหรับงานพิมพ์ระยะใกล้'}
+        </div>
+        <label className="check">
+          <input type="checkbox" checked={layer.preserveOriginal} onChange={(e) => ed.updateImage({ preserveOriginal: e.target.checked })} />
+          รักษาภาพบุคคลต้นฉบับ (ห้าม AI สร้าง/แก้ใบหน้าใหม่)
+        </label>
+        <Field label="ทรงภาพ" inline>
+          <select value={layer.mask} onChange={(e) => ed.updateImage({ mask: e.target.value as ImageLayer['mask'] })}>
+            <option value="none">สี่เหลี่ยม</option>
+            <option value="circle">วงกลม</option>
+            <option value="ellipse">วงรี</option>
+          </select>
+        </Field>
+        {layer.mask === 'none' && (
+          <Field label="มุมโค้ง" inline>
+            <NumberInput value={layer.cornerRadius} min={0} suffix="มม." onChange={(r) => ed.updateAppearance({ cornerRadius: r })} />
+          </Field>
+        )}
+        <div className="row">
+          <button
+            className="btn small"
+            onClick={() => {
+              const err = ed.startCrop();
+              if (err) useApp.getState().toast('warning', err);
+            }}
+          >
+            ✂ ครอป
+          </button>
+          <button className="btn small" onClick={() => void setBackgroundFromFile()}>
+            ตั้งภาพอื่นเป็นพื้นหลัง
+          </button>
+        </div>
+      </Section>
+      <Section title="ปรับแสงและสี (แก้ไขย้อนกลับได้)">
+        {(['brightness', 'contrast', 'saturation'] as const).map((k) => (
+          <Field key={k} label={`${{ brightness: 'ความสว่าง', contrast: 'คอนทราสต์', saturation: 'ความอิ่มสี' }[k]} (${Math.round(adjust[k] * 100)})`}>
+            <input type="range" min={-100} max={100} value={Math.round(adjust[k] * 100)} onChange={(e) => ed.updateImage({ adjust: { ...adjust, [k]: Number(e.target.value) / 100 } })} />
+          </Field>
+        ))}
+        <Field label={`เบลอ (${Math.round(adjust.blur * 100)})`}>
+          <input type="range" min={0} max={100} value={Math.round(adjust.blur * 100)} onChange={(e) => ed.updateImage({ adjust: { ...adjust, blur: Number(e.target.value) / 100 } })} />
+        </Field>
+        <div className="row">
+          <label className="check">
+            <input type="checkbox" checked={adjust.grayscale} onChange={(e) => ed.updateImage({ adjust: { ...adjust, grayscale: e.target.checked } })} /> ขาวดำ
+          </label>
+          <button className="btn small" onClick={() => ed.updateImage({ adjust: { brightness: 0, contrast: 0, saturation: 0, blur: 0, grayscale: false } })}>
+            รีเซ็ต
+          </button>
+        </div>
+      </Section>
+      <Section title="ประมวลผลภาพ (ไม่ใช้ AI — ไม่เปลี่ยนใบหน้า)" defaultOpen={false}>
+        <p className="muted small">สร้างไฟล์ภาพใหม่แทนที่ภาพเดิมบนงาน (ย้อนกลับได้ด้วย Ctrl+Z)</p>
+        <div className="row">
+          <button className="btn small" onClick={() => void run('กำลังเพิ่มความคมชัด…', [{ op: 'sharpen', sigma: 1, amount: 1 }])}>
+            เพิ่มความคม
+          </button>
+          <button className="btn small" onClick={() => void run('กำลังลดนอยส์…', [{ op: 'denoise', strength: 1 }])}>
+            ลดนอยส์
+          </button>
+          <button className="btn small" onClick={() => void run('กำลังปรับแสงอัตโนมัติ…', [{ op: 'autoLevels' }])}>
+            ปรับแสงอัตโนมัติ
+          </button>
+        </div>
+        <div className="row">
+          <select value={upFactor} onChange={(e) => setUpFactor(Number(e.target.value))}>
+            {[1.5, 2, 3, 4].map((f) => (
+              <option key={f} value={f}>
+                ×{f}
+              </option>
+            ))}
+          </select>
+          <button className="btn small" onClick={() => void run('กำลังขยายภาพ…', [{ op: 'upscale', factor: upFactor }])}>
+            ขยายความละเอียด (Lanczos)
+          </button>
+        </div>
+        <div className="muted small">การขยายเป็นแบบคำนวณ (ไม่สร้างรายละเอียดใหม่) ใบหน้าบุคคลไม่ถูกเปลี่ยน</div>
+        <div className="row">
+          <span className="muted small">ความคลาดเคลื่อนสี</span>
+          <NumberInput value={tol} min={1} max={200} digits={0} onChange={setTol} />
+          <button className="btn small" onClick={() => void run('กำลังลบพื้นหลัง…', [{ op: 'removeBackgroundColor', tolerance: tol, feather: 1 }])}>
+            ลบพื้นหลังสีเรียบ
+          </button>
+        </div>
+        <div className="muted small">ลบพื้นหลังที่เป็นสีเดียวต่อเนื่องจากขอบภาพ (เช่น ฉากถ่ายรูป) — ไม่เหมาะกับพื้นหลังที่ซับซ้อน</div>
+        <h4>ขยายพื้นหลัง (มม.)</h4>
+        <div className="grid4">
+          {(['top', 'right', 'bottom', 'left'] as const).map((k) => (
+            <Field key={k} label={{ top: 'บน', right: 'ขวา', bottom: 'ล่าง', left: 'ซ้าย' }[k]} inline>
+              <NumberInput value={ext[k]} min={0} onChange={(val) => setExt({ ...ext, [k]: val })} />
+            </Field>
+          ))}
+        </div>
+        <div className="row">
+          <select value={ext.mode} onChange={(e) => setExt({ ...ext, mode: e.target.value as typeof ext.mode })}>
+            <option value="mirror">สะท้อนขอบ</option>
+            <option value="edge">ยืดสีขอบ</option>
+            <option value="blur">ขอบเบลอ</option>
+          </select>
+          <button
+            className="btn small"
+            disabled={!ext.top && !ext.right && !ext.bottom && !ext.left}
+            onClick={() =>
+              void runBusy('กำลังขยายพื้นหลัง…', async () => {
+                if (!assetId) return;
+                const a = await processAsset(assetId, [{ op: 'extendCanvas', top: ext.top * pxPerMm, right: ext.right * pxPerMm, bottom: ext.bottom * pxPerMm, left: ext.left * pxPerMm, mode: ext.mode }], `${layer.name} (ขยายพื้นหลัง)`);
+                await applyExtended(layer, a, ext);
+              })
+            }
+          >
+            ขยาย (ไม่ใช้ AI)
+          </button>
+        </div>
+      </Section>
+      <Section title="AI แก้ไขภาพ (มีค่าใช้จ่าย)" defaultOpen={false}>
+        <Field label="คำสั่ง (ภาษาไทยได้)">
+          <input type="text" value={aiPrompt} onChange={(e) => setAiPrompt(e.target.value)} placeholder="เช่น เปลี่ยนท้องฟ้าเป็นสีส้มยามเย็น" />
+        </Field>
+        <div className="row">
+          <button
+            className="btn small"
+            disabled={layer.preserveOriginal}
+            title={layer.preserveOriginal ? 'ภาพนี้ตั้งเป็นรักษาภาพต้นฉบับ' : ''}
+            onClick={() => setPainting(true)}
+          >
+            แก้บางส่วน (ระบายพื้นที่)
+          </button>
+          <button
+            className="btn small"
+            disabled={!ext.top && !ext.right && !ext.bottom && !ext.left}
+            onClick={() =>
+              void runBusy('AI กำลังขยายฉากหลัง…', async () => {
+                if (!assetId) return;
+                const a = await aiImageEdit(assetId, { mode: 'outpaint', prompt: aiPrompt, extend: { top: ext.top * pxPerMm, right: ext.right * pxPerMm, bottom: ext.bottom * pxPerMm, left: ext.left * pxPerMm }, preserveOriginal: layer.preserveOriginal });
+                await applyExtended(layer, a, ext);
+              })
+            }
+          >
+            AI ขยายฉากหลังตามระยะด้านบน
+          </button>
+        </div>
+        <div className="muted small">AI ขยายฉากหลัง: ภาพต้นฉบับความละเอียดเต็มถูกวางทับกลับตรงกลาง บุคคลจึงเป็นของจริง 100%</div>
+        {layer.preserveOriginal && <div className="muted small">ภาพนี้ตั้งเป็น "รักษาภาพบุคคลต้นฉบับ" จึงปิดการแก้บางส่วนด้วย AI</div>}
+      </Section>
+      {painting && assetId && (
+        <MaskPainter
+          assetId={assetId}
+          onClose={() => setPainting(false)}
+          onApply={(mask) =>
+            void runBusy('AI กำลังแก้ไขภาพบางส่วน…', async () => {
+              setPainting(false);
+              const a = await aiImageEdit(assetId, { mode: 'inpaint', prompt: aiPrompt || 'เติมพื้นที่ให้กลมกลืนกับภาพ', mask, preserveOriginal: layer.preserveOriginal });
+              await ed.replaceImageSource(layer.id, a);
+            })
+          }
+        />
+      )}
+    </>
+  );
+
+  async function applyExtended(l: ImageLayer, a: Awaited<ReturnType<typeof processAsset>>, e: typeof ext) {
+    if (!ed) return;
+    // ขยายกรอบตามระยะ มม. ที่เพิ่ม (คงตำแหน่งภาพเดิม)
+    await ed.replaceImageSource(l.id, a, false);
+    const moved = ed.selectedLayer();
+    if (moved) ed.updateGeometry({ x: l.x - e.left, y: l.y - e.top, width: l.width + e.left + e.right, height: l.height + e.top + e.bottom });
+  }
+}
+
+function EffectsSection({ layer }: { layer: Layer }) {
+  const { ed } = useEditor();
+  if (!ed) return null;
+  const sh: Shadow = layer.shadow ?? { color: '#00000080', blur: 2, offsetX: 1, offsetY: 1 };
+  return (
+    <Section title="เอฟเฟกต์" defaultOpen={!!layer.shadow || layer.opacity < 1}>
+      <Field label={`ความทึบ (${Math.round(layer.opacity * 100)}%)`}>
+        <input type="range" min={0} max={100} value={Math.round(layer.opacity * 100)} onChange={(e) => ed.updateAppearance({ opacity: Number(e.target.value) / 100 })} />
+      </Field>
+      <label className="check">
+        <input type="checkbox" checked={!!layer.shadow} onChange={(e) => ed.updateAppearance({ shadow: e.target.checked ? sh : null })} /> เงา
+      </label>
+      {layer.shadow && (
+        <div className="grid2">
+          <Field label="สีเงา" inline>
+            <ColorInput value={sh.color.length === 9 || sh.color.length === 7 ? sh.color : '#00000080'} onChange={(c) => ed.updateAppearance({ shadow: { ...sh, color: c } })} />
+          </Field>
+          <Field label="ความเบลอ" inline>
+            <NumberInput value={sh.blur} min={0} step={0.5} suffix="มม." onChange={(b) => ed.updateAppearance({ shadow: { ...sh, blur: b } })} />
+          </Field>
+          <Field label="ระยะ X" inline>
+            <NumberInput value={sh.offsetX} step={0.5} suffix="มม." onChange={(x) => ed.updateAppearance({ shadow: { ...sh, offsetX: x } })} />
+          </Field>
+          <Field label="ระยะ Y" inline>
+            <NumberInput value={sh.offsetY} step={0.5} suffix="มม." onChange={(y) => ed.updateAppearance({ shadow: { ...sh, offsetY: y } })} />
+          </Field>
+        </div>
+      )}
+    </Section>
+  );
+}
+
+function DocumentPanel() {
+  const { ed } = useEditor();
+  if (!ed) return null;
+  const d = ed.doc;
+  return (
+    <div className="props">
+      <Section title="งานออกแบบ">
+        <Field label="ชื่องาน">
+          <input type="text" value={d.name} onChange={(e) => ed.updateDocumentSettings({ name: e.target.value || 'งานออกแบบ' })} />
+        </Field>
+        <div className="muted">
+          ขนาด {formatLength(d.size.widthMm, 'cm')} × {formatLength(d.size.heightMm, 'cm')} · {d.size.dpi} DPI
+        </div>
+        <div className="grid2">
+          <Field label="ระยะตัดตก (มม.)" inline>
+            <NumberInput value={d.bleedMm} min={0} max={100} onChange={(b) => ed.updateDocumentSettings({ bleedMm: b })} />
+          </Field>
+          <Field label="Safe Zone (มม.)" inline>
+            <NumberInput value={d.safeMm} min={0} max={500} onChange={(s) => ed.updateDocumentSettings({ safeMm: s })} />
+          </Field>
+          <Field label="DPI ออกแบบ" inline>
+            <NumberInput value={d.size.dpi} min={72} max={1200} digits={0} onChange={(dpi) => ed.updateDocumentSettings({ size: { ...d.size, dpi } })} />
+          </Field>
+        </div>
+      </Section>
+      <Section title="สีพื้นหลัง">
+        <FillEditor value={d.background} allowNone onChange={(f) => ed.updateDocumentSettings({ background: f })} />
+        {!d.background && <div className="muted small">ไม่มีพื้นหลัง = โปร่งใส (ส่งออก PNG โปร่งใสได้)</div>}
+        <button className="btn small" onClick={() => void setBackgroundFromFile()}>
+          ใช้รูปภาพเป็นพื้นหลัง…
+        </button>
+      </Section>
+      <RequiredTexts />
+      <Section title="การแสดงผล">
+        <ViewToggles />
+      </Section>
+    </div>
+  );
+}
+
+function RequiredTexts() {
+  const { ed } = useEditor();
+  const [text, setText] = useState('');
+  useEffect(() => setText((ed?.doc.requiredTexts ?? []).join('\n')), [ed]);
+  if (!ed) return null;
+  return (
+    <Section title="ข้อความบังคับของลูกค้า" defaultOpen={ed.doc.requiredTexts.length > 0}>
+      <p className="muted small">บรรทัดละ 1 ข้อความ — ระบบจะตรวจว่ามีครบทุกตัวอักษรก่อนส่งออก และ AI ห้ามเปลี่ยน</p>
+      <textarea
+        rows={4}
+        value={text}
+        lang="th"
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => {
+          try {
+            ed.updateDocumentSettings({ requiredTexts: text.split('\n').map((s) => s.trim()).filter(Boolean) });
+          } catch (e) {
+            reportError(e);
+          }
+        }}
+      />
+    </Section>
+  );
+}
+
+export function ViewToggles() {
+  const { ed } = useEditor();
+  if (!ed) return null;
+  return (
+    <div className="toggles">
+      <label className="check">
+        <input type="checkbox" checked={ed.showGrid} onChange={(e) => ed.setView({ showGrid: e.target.checked })} /> กริด
+      </label>
+      {ed.showGrid && (
+        <NumberInput value={ed.gridMm} min={1} max={1000} suffix="มม." onChange={(g) => ed.setView({ gridMm: g })} />
+      )}
+      <label className="check">
+        <input type="checkbox" checked={ed.snapEnabled} onChange={(e) => ed.setView({ snapEnabled: e.target.checked })} /> Snap
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={ed.showBleed} onChange={(e) => ed.setView({ showBleed: e.target.checked })} /> เส้นตัด
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={ed.showSafe} onChange={(e) => ed.setView({ showSafe: e.target.checked })} /> Safe Zone
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={ed.showGuides} onChange={(e) => ed.setView({ showGuides: e.target.checked })} /> เส้นไกด์
+      </label>
+      {ed.doc.guides.length > 0 && (
+        <button className="btn small" onClick={() => ed.clearGuides()}>
+          ลบเส้นไกด์ทั้งหมด
+        </button>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,121 @@
+{
+  "name": "@natta/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "NATTA AI DESIGN STUDIO desktop app",
+  "author": "NATTA GROUP",
+  "main": "dist-electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node electron/build.mjs",
+    "build:web": "vite build",
+    "build:electron": "node electron/build.mjs",
+    "electron:dev": "node electron/build.mjs && cross-env-shell NATTA_DEV_URL=http://localhost:5173 electron .",
+    "start": "electron .",
+    "typecheck": "tsc -p tsconfig.json && tsc -p electron/tsconfig.json",
+    "test": "vitest run",
+    "dist:win": "npm run build && electron-builder --win --x64",
+    "dist:mac": "npm run build && electron-builder --mac",
+    "dist:linux": "npm run build && electron-builder --linux AppImage"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "@natta/engine": "*",
+    "@natta/shared": "*",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "cross-env": "^10.1.0",
+    "electron": "45.6.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "fabric": "^7.4.0",
+    "jsdom": "^31.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^7.3.8",
+    "zustand": "^5.1.0"
+  },
+  "dependencies": {
+    "sharp": "^0.35.6"
+  },
+  "homepage": "https://github.com/filmyfhoto-web/print-upscaler",
+  "build": {
+    "appId": "com.nattagroup.designstudio",
+    "productName": "NATTA AI DESIGN STUDIO",
+    "copyright": "© NATTA GROUP",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "package.json",
+      "!**/*.map"
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "**/node_modules/sharp/**/*",
+      "**/node_modules/@img/**/*"
+    ],
+    "npmRebuild": false,
+    "fileAssociations": [
+      {
+        "ext": "natta",
+        "name": "NATTA Design Project",
+        "description": "ไฟล์งาน NATTA AI DESIGN STUDIO",
+        "mimeType": "application/x-natta",
+        "role": "Editor",
+        "icon": "icon"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "NATTA-AI-Design-Studio-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "NATTA AI DESIGN STUDIO"
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.graphics-design",
+      "hardenedRuntime": true,
+      "artifactName": "NATTA-AI-Design-Studio-${version}-${arch}.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "icon": "build/icon.png",
+      "category": "Graphics",
+      "artifactName": "NATTA-AI-Design-Studio-${version}-${arch}.${ext}",
+      "executableName": "natta-design-studio",
+      "syncDesktopName": true
+    },
+    "executableName": "natta-design-studio",
+    "publish": null
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/filmyfhoto-web/print-upscaler.git"
+  },
+  "desktopName": "natta-design-studio.desktop"
+}
