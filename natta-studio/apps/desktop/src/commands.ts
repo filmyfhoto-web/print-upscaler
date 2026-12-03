@@ -1,0 +1,124 @@
+import { createEmptyDocument, type DesignDocument } from '@natta/shared';
+import { useApp, activeTab, activeEditor, reportError, runBusy } from './store/app';
+import { saveLocal, saveCloud, openLocal } from './lib/project';
+import { assets } from './lib/assets';
+import { api } from './lib/api';
+import { pickFile } from './lib/platform';
+
+/** คำสั่งทั้งหมดของโปรแกรม (ใช้ร่วมกันระหว่างแถบเครื่องมือ เมนู และคีย์ลัด) */
+
+export function newDocument(doc?: DesignDocument) {
+  if (!doc) {
+    useApp.getState().openDialog('new');
+    return;
+  }
+  useApp.getState().openTab(doc);
+}
+
+export function quickNew() {
+  useApp.getState().openTab(createEmptyDocument('งานใหม่', 2400, 1200, 100, 5));
+}
+
+export async function openFile() {
+  try {
+    await openLocal();
+  } catch (e) {
+    reportError(e, 'เปิดไฟล์ไม่สำเร็จ');
+  }
+}
+
+export async function save(saveAs = false) {
+  const tab = activeTab();
+  if (!tab) return;
+  await runBusy('กำลังบันทึก…', async () => {
+    // งานบนเซิร์ฟเวอร์บันทึกขึ้นเซิร์ฟเวอร์ ส่วนงานในเครื่องบันทึกเป็นไฟล์ .natta
+    if (tab.meta.cloudId && !saveAs) {
+      await saveCloud(tab, { revisionNote: 'บันทึก' });
+      useApp.getState().toast('success', 'บันทึกขึ้นเซิร์ฟเวอร์แล้ว');
+    } else {
+      const ok = await saveLocal(tab, saveAs);
+      if (ok) useApp.getState().toast('success', 'บันทึกไฟล์งาน .natta แล้ว');
+    }
+  });
+}
+
+export async function saveToCloud() {
+  const tab = activeTab();
+  if (!tab) return;
+  if (!api.loggedIn) {
+    useApp.getState().openDialog('login', { then: 'saveCloud' });
+    return;
+  }
+  await runBusy('กำลังบันทึกขึ้นเซิร์ฟเวอร์…', async () => {
+    await saveCloud(tab, { revisionNote: 'บันทึก' });
+    const t = activeTab();
+    useApp.getState().toast('success', `บันทึกแล้ว เลขที่งาน ${t?.meta.jobNo ?? ''}`);
+  });
+}
+
+export function exportDialog() {
+  if (!activeTab()) return;
+  useApp.getState().openDialog('export');
+}
+
+export async function undo() {
+  await activeEditor()?.undo();
+}
+export async function redo() {
+  await activeEditor()?.redo();
+}
+
+/** นำเข้ารูปภาพจากไฟล์ (หลายไฟล์) */
+export async function importImages(files?: File[], role: 'photo' | 'logo' | 'graphic' = 'photo') {
+  const ed = activeEditor();
+  if (!ed) return;
+  const list = files ?? (await pickFile('image/png,image/jpeg,image/webp,image/svg+xml', true));
+  for (const f of list) {
+    try {
+      const a = await assets.addLocal(f, f.name);
+      await ed.addImage(a, f.type === 'image/svg+xml' && role === 'photo' ? 'graphic' : role);
+    } catch (e) {
+      reportError(e, f.name);
+    }
+  }
+}
+
+export async function setBackgroundFromFile() {
+  const ed = activeEditor();
+  if (!ed) return;
+  const [f] = await pickFile('image/png,image/jpeg,image/webp');
+  if (!f) return;
+  try {
+    const a = await assets.addLocal(f, f.name);
+    await ed.setBackgroundImage(a);
+  } catch (e) {
+    reportError(e);
+  }
+}
+
+export const CLIP_MARK = '\u2063natta-layers:';
+
+/** วางจากคลิปบอร์ด: รูปภาพจากระบบ หรือวัตถุที่คัดลอกในโปรแกรม */
+export async function pasteFromSystem(e?: ClipboardEvent) {
+  const ed = activeEditor();
+  if (!ed) return;
+  const items = e?.clipboardData?.items;
+  if (items) {
+    const files: File[] = [];
+    for (const it of items) if (it.kind === 'file' && it.type.startsWith('image/')) {
+      const f = it.getAsFile();
+      if (f) files.push(new File([f], f.name || `วางภาพ.${f.type.split('/')[1]}`, { type: f.type }));
+    }
+    if (files.length) {
+      await importImages(files);
+      return;
+    }
+    const text = e?.clipboardData?.getData('text/plain');
+    // ข้อความจากโปรแกรมอื่น → สร้างเลเยอร์ข้อความ (ถ้าเป็นเครื่องหมายของเราเองคือวางวัตถุที่คัดลอก)
+    if (text && !text.startsWith(CLIP_MARK)) {
+      await ed.addText(text);
+      return;
+    }
+  }
+  await ed.paste();
+}

@@ -1,0 +1,80 @@
+# Render Blueprint สำหรับ NATTA AI DESIGN STUDIO (อยู่ในโฟลเดอร์ natta-studio/ เท่านั้น)
+# ไม่แตะบริการเดิมของ print-upscaler (Vercel) — สร้างบริการใหม่ 3 ตัว: API, หน้าเว็บ, ฐานข้อมูล
+services:
+  - type: web
+    name: natta-studio-api
+    runtime: node
+    rootDir: natta-studio
+    plan: starter
+    buildCommand: npm ci && npm run build -w @natta/server
+    startCommand: npm start -w @natta/server
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: ELECTRON_SKIP_BINARY_DOWNLOAD
+        value: "1"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: natta-studio-db
+          property: connectionString
+      - key: DB_SCHEMA
+        value: natta_studio
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false # ใส่ URL ของ natta-studio-web เช่น https://natta-studio-web.onrender.com
+      - key: LAYOUT_PROVIDER
+        value: openai # ใช้ GPT จัดเลย์เอาต์ (เปลี่ยนเป็น claude ได้ถ้าใส่ ANTHROPIC_API_KEY)
+      - key: OPENAI_LAYOUT_MODEL
+        value: gpt-6.2-sol
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: CLAUDE_MODEL
+        value: claude-opus-5-5
+      - key: IMAGE_PROVIDER
+        value: openai
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: AI_DAILY_LIMIT_USD
+        value: "20"
+      - key: AI_MONTHLY_LIMIT_USD
+        value: "300"
+      - key: AI_PER_USER_DAILY_LIMIT_USD
+        value: "5"
+
+  - type: web
+    name: natta-studio-web
+    runtime: static
+    rootDir: natta-studio
+    buildCommand: npm ci && npm run build:web -w @natta/desktop
+    staticPublishPath: apps/desktop/dist
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: ELECTRON_SKIP_BINARY_DOWNLOAD
+        value: "1"
+      - key: VITE_DEFAULT_SERVER_URL
+        fromService:
+          type: web
+          name: natta-studio-api
+          envVarKey: RENDER_EXTERNAL_URL
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+
+databases:
+  - name: natta-studio-db
+    databaseName: natta
+    user: natta
+    plan: basic-256mb

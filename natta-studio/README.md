@@ -1,0 +1,145 @@
+# NATTA AI DESIGN STUDIO
+
+โปรแกรมออกแบบป้ายและงานพิมพ์ภาษาไทยด้วย AI สำหรับร้าน **นัฐภรณ์ / NATTA GROUP**
+ใช้งานได้ทั้ง **แอปเดสก์ท็อป (Windows / macOS / Linux)** และ **เว็บเบราว์เซอร์** โดยมี Backend บน Render + PostgreSQL
+
+> โฟลเดอร์นี้แยกจากระบบ print-upscaler เดิมทั้งหมด (ฐานข้อมูลใช้ schema แยก `natta_studio`) — ไม่กระทบระบบเดิม
+
+---
+
+## สถานะความสามารถ (ตามจริง)
+
+| ส่วน | สถานะ | หมายเหตุ |
+|---|---|---|
+| Canvas: เลือก/ลาก/ย่อขยาย/หมุน, จัดแนว, กระจาย, กลุ่ม, Undo/Redo, คัดลอก/วาง, ล็อก/ซ่อน, ครอป, Snap, ไม้บรรทัด, เส้นไกด์, ซูม, แพน | ✅ ใช้งานได้ | ทดสอบในเบราว์เซอร์จริงและแอปที่แพ็กแล้ว |
+| หลายแท็บ, แถบสถานะ (ขนาด/DPI/ซูม/พิกัด) | ✅ | |
+| ข้อความไทยจริง (ไม่ฝังในภาพ), ฟอนต์ 10 ตระกูล (Prompt, Kanit, Sarabun, Krub, Mitr, Bai Jamjuree, Chakra Petch, Charm, Pridi, Taviraj) | ✅ | ฟอนต์ OFL ฝังมากับโปรแกรม |
+| อัปโหลดฟอนต์ TTF/OTF, น้ำหนัก, สี, ไล่สี, เส้นขอบหลายชั้น, เงา, ระยะตัวอักษร, ข้อความโค้ง | ✅ | ฟอนต์ที่ห้ามฝัง (fsType restricted) จะถูกปฏิเสธ |
+| ตรวจข้อความก่อนส่งออก (ตัวอักษรตรงกับข้อความลูกค้า, วรรณยุกต์ลอย, ฟอนต์หาย) | ✅ | อยู่ในหน้าส่งออก (Preflight) |
+| ส่งออก PNG / JPG / TIFF + ฝัง DPI, PNG โปร่งใส, แยกเลเยอร์ | ✅ | เรนเดอร์แบบแบ่งชิ้น 4096 px รองรับงานใหญ่ (ทดสอบ 300 ล้านพิกเซล) |
+| **CMYK** (JPG / TIFF / PDF) | ✅ แปลงจริงด้วย libvips + LittleCMS | ค่าเริ่มต้นใช้โปรไฟล์ CMYK ทั่วไปของ libvips (**ไม่ใช่มาตรฐานโรงพิมพ์**) — ควรเลือกไฟล์ ICC ของโรงพิมพ์ (เช่น FOGRA39) และพิมพ์ทดสอบ |
+| **PDF** | ✅ แบบ **ภาพ (raster)** ตาม DPI | มี TrimBox/BleedBox และเส้นตัด — **เนื้อหาไม่ใช่เวกเตอร์** |
+| **SVG** | ✅ ข้อความและรูปทรงเป็นเวกเตอร์จริง ฝังฟอนต์ | รูปถ่ายฝังเป็นภาพ (ไม่ใช่เวกเตอร์) |
+| Bleed, Safe zone, Preflight, ขนาดมาตรฐาน (A3/A4, 12×18", 16×20", ไวนิลขนาดใหญ่), 72–300 DPI | ✅ | |
+| ไฟล์งาน `.natta` (ฝังรูปและฟอนต์ที่อัปโหลด), เปิดไฟล์ด้วยดับเบิลคลิก | ✅ | |
+| บันทึกอัตโนมัติ (ทุก 60 วินาที) + กู้คืนงานค้าง, Revisions, ทำสำเนางาน | ✅ | |
+| ข้อมูลงาน: ลูกค้า / เลขที่งานอัตโนมัติ / สถานะ, คลังโลโก้-รูป-ฟอนต์, สิทธิ์ Admin/Employee | ✅ | ต้องเข้าสู่ระบบเซิร์ฟเวอร์ |
+| เทมเพลต 11 หมวด + บันทึกเทมเพลตเอง | ✅ | |
+| ปรับภาพไม่ใช้ AI: เพิ่มความคม, ลดนอยส์, ปรับแสงอัตโนมัติ, ปรับสี, ขยายพื้นหลัง (สะท้อนขอบ) | ✅ | |
+| ขยายความละเอียด | ✅ แบบคำนวณ (Lanczos) | **ไม่ใช่ AI upscale** — ไม่สร้างรายละเอียดใหม่ ใบหน้าไม่ถูกเปลี่ยน |
+| ลบพื้นหลัง (ไม่ใช้ AI) | ⚠️ จำกัด | ใช้ได้ดีกับพื้นหลังสีเรียบต่อเนื่องจากขอบภาพ (เช่น ฉากถ่ายรูป) — ไม่เหมาะกับพื้นหลังซับซ้อน |
+| โหมดรักษาภาพบุคคลต้นฉบับ | ✅ | ภาพที่ตั้งค่านี้: ห้าม AI แก้เนื้อภาพ, outpaint จะวางพิกเซลต้นฉบับทับคืน 100% |
+| AI ออกแบบเลย์เอาต์ (**GPT หรือ Claude** เลือกได้ด้วย `LAYOUT_PROVIDER`) — prompt ไทย, รูป/โลโก้/ภาพอ้างอิง, หน่วย, แนว, โทนสี, หลายแบบ → JSON ตรวจ schema → เลเยอร์จริง | 🟡 โค้ดครบ + ทดสอบด้วย test double | **ยังไม่ได้ทดสอบกับ API จริง** (ไม่มี API Key ในสภาพแวดล้อมพัฒนา) |
+| AI สร้างพื้นหลังไร้ข้อความ, แก้บางส่วน (inpaint), ขยายฉาก (outpaint), แก้เลเยอร์ที่เลือก | 🟡 เหมือนข้างบน | ผู้ให้บริการภาพสลับได้: `openai` / `gemini` |
+| จำกัดค่าใช้จ่าย AI (รายวัน / รายเดือน / ต่อคน) + บันทึกการใช้งาน | ✅ | ทดสอบแล้ว |
+| ตัวติดตั้ง Windows (.exe) / macOS (.dmg) | 🟡 สร้างผ่าน GitHub Actions | Linux AppImage สร้างและทดสอบในเครื่องพัฒนาแล้ว; Windows/macOS **ยังไม่ได้ลงนาม (code signing)** — Windows SmartScreen / macOS Gatekeeper จะเตือน |
+
+---
+
+## ติดตั้งและรัน (สำหรับนักพัฒนา)
+
+ต้องมี **Node.js 22+** และ **PostgreSQL 14+**
+
+```bash
+cd natta-studio
+npm install
+```
+
+### 1) ตั้งค่า Backend
+```bash
+cp apps/server/.env.example apps/server/.env
+# แก้ DATABASE_URL, JWT_SECRET, ADMIN_USERNAME/ADMIN_PASSWORD และใส่ API Key (ถ้ามี)
+```
+สร้างฐานข้อมูล (ตัวอย่าง):
+```bash
+sudo -u postgres psql -c "CREATE USER natta WITH PASSWORD 'natta';" -c "CREATE DATABASE natta OWNER natta;"
+```
+ตารางจะถูกสร้างอัตโนมัติใน schema `natta_studio` ตอนเริ่มเซิร์ฟเวอร์ และสร้างบัญชีผู้ดูแลจาก `ADMIN_USERNAME`/`ADMIN_PASSWORD`
+
+### 2) รัน
+```bash
+npm run dev:server     # Backend → http://localhost:8787
+npm run dev:web        # หน้าเว็บ → http://localhost:5173
+npm run dev:desktop    # แอป Electron (เปิด dev:web ไว้ก่อน)
+```
+ไม่ต่อเซิร์ฟเวอร์ก็ใช้ได้: ออกแบบ, บันทึก `.natta`, ส่งออกไฟล์ (แอปเดสก์ท็อปประมวลผลงานพิมพ์ในเครื่องเอง) — ส่วนที่ต้องเข้าสู่ระบบคือ AI, คลังกลาง, บันทึกงานบนเซิร์ฟเวอร์
+
+### 3) ทดสอบ
+```bash
+npm run typecheck
+TEST_DATABASE_URL=postgresql://natta:natta@localhost:5432/natta_test npm test
+```
+ชุดทดสอบ: shared (15), engine (14), desktop (11), server (22 — ใช้ PostgreSQL จริง; AI ภายนอกใช้ test double เฉพาะในไฟล์ทดสอบ)
+
+### 4) สร้างตัวติดตั้ง
+```bash
+npm run dist:win      # บน Windows → apps/desktop/release/*.exe
+npm run dist:mac      # บน macOS  → *.dmg / *.zip (ตามสถาปัตยกรรมของเครื่องที่ build)
+npm run dist:linux    # บน Linux  → *.AppImage
+```
+ต้อง build บนระบบปฏิบัติการนั้น ๆ (sharp มีไฟล์ native ต่อระบบ) — หรือใช้ GitHub Actions `.github/workflows/natta-studio.yml` ซึ่ง build ทั้ง 3 ระบบและแนบไฟล์ไว้ใน Artifacts
+
+---
+
+## Deploy บน Render
+
+ไฟล์ `render.yaml` ที่ root ของ repo สร้างบริการใหม่ 3 ตัว (ไม่แตะของเดิม):
+- `natta-studio-api` — Backend (Node)
+- `natta-studio-web` — หน้าเว็บ (Static) ชี้ไปที่ API อัตโนมัติผ่าน `VITE_DEFAULT_SERVER_URL`
+- `natta-studio-db` — PostgreSQL
+
+ขั้นตอน: Render Dashboard → **New → Blueprint** → เลือก repo นี้ → กรอกค่าที่ระบบถาม:
+- `ADMIN_PASSWORD` — รหัสผ่านผู้ดูแลคนแรก
+- `CORS_ORIGINS` — URL ของ `natta-studio-web` (เช่น `https://natta-studio-web.onrender.com`)
+- `OPENAI_API_KEY` — Key เดียวใช้ได้ทั้ง AI จัดเลย์เอาต์ (GPT) และสร้างภาพ (ต้องเป็น API Key จาก platform.openai.com ที่เติมเครดิตแล้ว — แพ็กเกจ ChatGPT Plus/Pro ใช้แทนไม่ได้)
+- `ANTHROPIC_API_KEY` — ไม่บังคับ ถ้าต้องการใช้ Claude จัดเลย์เอาต์แทน (ตั้ง `LAYOUT_PROVIDER=claude`)
+
+ตรวจ: `https://<api>.onrender.com/api/health` ต้องตอบ `{"ok":true}`
+แอปเดสก์ท็อป: เมนูเข้าสู่ระบบ → ใส่ URL เซิร์ฟเวอร์ของ `natta-studio-api`
+
+### ตัวแปรสภาพแวดล้อมของ Backend
+| ตัวแปร | ค่าเริ่มต้น | ความหมาย |
+|---|---|---|
+| `DATABASE_URL` | `postgresql://natta:natta@localhost:5432/natta` | PostgreSQL |
+| `DB_SCHEMA` | `natta_studio` | schema แยกจากระบบอื่น |
+| `JWT_SECRET` | (ต้องตั้งใน production ≥ 32 ตัว) | ลงนาม token |
+| `CORS_ORIGINS` | ว่าง | โดเมนหน้าเว็บที่อนุญาต (คั่นด้วย `,`) |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | ว่าง | บัญชีผู้ดูแลแรก |
+| `LAYOUT_PROVIDER` | ตาม Key ที่มี | AI จัดเลย์เอาต์: `openai` / `claude` / `none` |
+| `OPENAI_LAYOUT_MODEL` | `gpt-6.2-sol` | โมเดล GPT สำหรับจัดเลย์เอาต์ |
+| `OPENAI_INPUT_USD_PER_MTOK` / `OPENAI_OUTPUT_USD_PER_MTOK` | 5 / 30 | ราคาประมาณการ GPT (ตั้งสูงเผื่อไว้ — ปรับให้ตรงราคาจริง) |
+| `ANTHROPIC_API_KEY` / `CLAUDE_MODEL` | — / `claude-opus-5-5` | AI จัดเลย์เอาต์ด้วย Claude (ทางเลือก) |
+| `IMAGE_PROVIDER` | ตาม Key ที่มี | `openai` / `gemini` / `none` |
+| `OPENAI_API_KEY` / `OPENAI_IMAGE_MODEL` | — / `gpt-image-2` | สร้าง/แก้ภาพ |
+| `GEMINI_API_KEY` / `GEMINI_IMAGE_MODEL` | — / `gemini-2.5-flash-image` | สร้าง/แก้ภาพ (ทางเลือก) |
+| `AI_DAILY_LIMIT_USD` / `AI_MONTHLY_LIMIT_USD` / `AI_PER_USER_DAILY_LIMIT_USD` | 20 / 300 / 5 | เพดานค่าใช้จ่าย AI |
+| `IMAGE_COST_USD`, `CLAUDE_INPUT_USD_PER_MTOK`, `CLAUDE_OUTPUT_USD_PER_MTOK` | 0.25 / 4 / 20 | ราคาที่ใช้ประมาณการงบ — ปรับให้ตรงราคาจริง |
+| `MAX_UPLOAD_MB` | 60 | ขนาดไฟล์อัปโหลดสูงสุด |
+
+---
+
+## ความปลอดภัยและข้อมูลลูกค้า
+- API Key อยู่ที่ Backend เท่านั้น — หน้าโปรแกรมใช้แค่ token ของผู้ใช้
+- รูปลูกค้า**ไม่ถูกส่งให้ AI** เว้นแต่ผู้ใช้ติ๊ก "ส่งรูปให้ AI" — ชื่อลูกค้า/เลขที่งานไม่ถูกส่งเลย
+- ตรวจชนิดไฟล์จากเนื้อไฟล์จริง, ปฏิเสธ SVG ที่มีสคริปต์, จำกัดขนาดอัปโหลด, rate limit การเข้าสู่ระบบ
+- แอปเดสก์ท็อป: sandbox + contextIsolation; อ่าน/เขียนได้เฉพาะไฟล์/โฟลเดอร์ที่ผู้ใช้เลือกเอง
+
+## โครงสร้าง
+```
+natta-studio/
+├─ packages/shared   โมเดลเอกสาร, schema JSON ของ AI, คำนวณงานพิมพ์, เทมเพลต, ตัวช่วยภาษาไทย
+├─ packages/engine   sharp/libvips: ประกอบชิ้นภาพ, PNG/JPG/TIFF, CMYK+ICC, PDF, ปรับภาพ, ตรวจไฟล์
+├─ apps/server       Express + PostgreSQL: ผู้ใช้, คลังไฟล์, งาน+revision, เทมเพลต, AI, ส่งออกฝั่งเซิร์ฟเวอร์
+└─ apps/desktop      React + Fabric.js (เว็บ) + Electron (เดสก์ท็อป)
+```
+รายละเอียดสำหรับนักพัฒนา: [CLAUDE.md](./CLAUDE.md)
+
+---
+
+## English summary
+NATTA AI DESIGN STUDIO is a Thai-language print design app (Electron desktop + web) with a Node/Express + PostgreSQL backend deployable to Render.
+- **Canvas and typography.** Fabric.js canvas in real millimetres; real Thai text layers with multi-stroke outlines, gradients, curves and custom fonts.
+- **Export.** Tiled rendering for very large prints. PNG/JPG/TIFF with embedded DPI. Real CMYK conversion via libvips/LittleCMS: a generic profile by default, or a supplied ICC. Raster PDF with trim and bleed boxes. SVG with vector text and shapes.
+- **AI.** GPT or Claude (selectable via `LAYOUT_PROVIDER`) generates layouts as schema-validated JSON that become real layers. A swappable image provider (OpenAI/Gemini) makes text-free backgrounds and inpaint/outpaint, with a "preserve original person" mode.
+- **Spending limits.** Daily, monthly and per-user AI caps.
+- **Honest status.** The AI features are implemented and covered by tests with test doubles, but have **not yet been exercised against the live APIs**. Upscaling is Lanczos (non-generative). Background removal only handles flat backdrops. Windows/macOS installers are built by CI and are unsigned.
