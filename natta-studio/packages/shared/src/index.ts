@@ -11,3 +11,4 @@ export * from './idphoto';
 export * from './upscale';
 export * from './textreplace';
 export * from './imposition';
+export * from './batch';

@@ -16,7 +16,7 @@ export type ModuleAction =
   | { kind: 'newDocument' }
   | { kind: 'templates'; category?: string }
   | { kind: 'photoEdit'; panel?: 'properties' | 'ai' }
-  | { kind: 'openDialog'; dialog: 'projects' | 'settings' | 'users' | 'fonts' | 'idPhoto' | 'upscale' | 'vectorize' | 'imposition' }
+  | { kind: 'openDialog'; dialog: 'projects' | 'settings' | 'users' | 'fonts' | 'idPhoto' | 'upscale' | 'vectorize' | 'imposition' | 'batch' }
   | { kind: 'library' }
   | { kind: 'none' };
 
@@ -68,7 +68,7 @@ export const STUDIO_MODULES: StudioModule[] = [
   { id: 'dpi', group: 'print', label: 'ระบบ DPI', icon: '⋮⋮', status: 'ready', note: '72–300 DPI แสดงขนาดพิกเซลจริง ฝัง DPI ในไฟล์ส่งออก', action: { kind: 'newDocument' } },
   { id: 'imposition', group: 'print', label: 'จัดหน้าพิมพ์', icon: '▦', status: 'ready', note: 'จัดงานที่เปิดอยู่หรือไฟล์ภาพหลายชิ้นต่อแผ่น (A4/A3/SRA3/13×19/กำหนดเอง) หมุนอัตโนมัติให้ได้มากสุด ระยะตัดตก ระยะห่าง/ตัดชนกัน เส้นตัด คำนวณจำนวนแผ่น → สร้างเป็นงานใหม่ ส่งออก PDF/CMYK ได้ — ชิ้นงานถูกเรนเดอร์เป็นภาพตาม DPI, ยังไม่รองรับงานหลายหน้า/หน้า-หลัง', action: { kind: 'openDialog', dialog: 'imposition' } },
   { id: 'pdf', group: 'print', label: 'ส่งออก PDF', icon: '⎙', status: 'ready', note: 'PDF แบบภาพตาม DPI + TrimBox/BleedBox, CMYK ผ่าน ICC (ไม่ใช่เวกเตอร์)', action: { kind: 'newDocument' } },
-  { id: 'batch', group: 'print', label: 'ประมวลผลหลายภาพ', icon: '⧉', status: 'planned', phase: 3, note: 'ปรับภาพ/ส่งออกหลายไฟล์พร้อมกันผ่าน Job Queue', action: none },
+  { id: 'batch', group: 'print', label: 'ประมวลผลหลายภาพ', icon: '⧉', status: 'ready', note: 'สูงสุด 50 ภาพต่อครั้ง: ปรับแสงอัตโนมัติ ลดนอยส์ ขยาย/ปรับชัดด้วย AI ในเครื่อง ตัดฉากหลัง ย่อขนาด แปลง PNG/JPG ฝัง DPI → บันทึกลงโฟลเดอร์ (เดสก์ท็อป) หรือดาวน์โหลด ZIP (เว็บ) — ทำทีละภาพ (ไม่มีคิวเบื้องหลัง ต้องเปิดหน้าต่างไว้), AI ขยายได้กับภาพไม่เกิน 4 ล้านพิกเซล', action: { kind: 'openDialog', dialog: 'batch' } },
 
   // ----- ASSET LIBRARY -----
   { id: 'lib-outfit', group: 'assets', label: 'คลังชุด', icon: '👕', status: 'planned', phase: 2, note: 'คลังภาพชุดสำหรับเปลี่ยนชุด', action: none },

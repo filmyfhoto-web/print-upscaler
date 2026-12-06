@@ -61,6 +61,14 @@ class AssetStore {
     return a;
   }
 
+  /** ลบไฟล์ชั่วคราวออกจากหน่วยความจำ (เฉพาะไฟล์ที่ไม่มีงานใดอ้างถึง เช่น ไฟล์ในการประมวลผลหลายภาพ) */
+  release(id: string): void {
+    const a = this.items.get(id);
+    if (!a) return;
+    URL.revokeObjectURL(a.url);
+    this.items.delete(id);
+  }
+
   get(id: string): StoredAsset | undefined {
     return this.items.get(id);
   }

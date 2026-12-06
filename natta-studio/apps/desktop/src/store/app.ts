@@ -38,6 +38,7 @@ export type DialogName =
   | 'textReplace'
   | 'vectorize'
   | 'imposition'
+  | 'batch'
   | null;
 
 export type RightPanel = 'properties' | 'layers' | 'ai' | 'library' | 'job';

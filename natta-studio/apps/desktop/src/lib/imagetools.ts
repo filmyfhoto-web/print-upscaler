@@ -23,6 +23,26 @@ export async function processAsset(assetId: string, ops: ImageProcessOp[], name:
   return a;
 }
 
+/**
+ * ประมวลผลไฟล์ภาพที่ไม่ได้อยู่ในงาน (ประมวลผลหลายภาพ) — คืนผลเป็น PNG
+ * แอปเดสก์ท็อป: ในเครื่อง · เว็บ: ส่งให้เซิร์ฟเวอร์ของร้าน แล้วลบไฟล์ชั่วคราวออกจากคลัง
+ */
+export async function processImageBlob(blob: Blob, name: string, ops: ImageProcessOp[]): Promise<Blob> {
+  if (bridge) return new Blob([await bridge.processImage(await blob.arrayBuffer(), ops)], { type: 'image/png' });
+  if (!api.loggedIn) throw new Error('การปรับภาพในโหมดเว็บต้องเข้าสู่ระบบเซิร์ฟเวอร์ (หรือใช้แอปเดสก์ท็อป)');
+  const src = await api.uploadAsset(new File([blob], name, { type: blob.type }), 'image');
+  try {
+    const out = await api.processImage(src.id, ops, name);
+    try {
+      return await api.fetchAssetBlob(out.id);
+    } finally {
+      void api.deleteAsset(out.id).catch(() => {});
+    }
+  } finally {
+    void api.deleteAsset(src.id).catch(() => {});
+  }
+}
+
 /** อ่านข้อความ/สีในภาพด้วย OCR ในเครื่อง (แอปเดสก์ท็อป) หรือบนเซิร์ฟเวอร์ของร้าน (โหมดเว็บ) — ไม่มีค่าใช้จ่าย */
 export async function analyzeImageText(assetId: string, rect?: { x: number; y: number; width: number; height: number }): Promise<TextRegionInfo[]> {
   const src = await assets.load(assetId);

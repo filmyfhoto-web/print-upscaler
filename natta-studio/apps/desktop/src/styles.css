@@ -364,3 +364,17 @@ tr.inactive td { opacity: 0.5; }
 .vector-view img { display: block; flex: none; margin: auto; image-rendering: auto; }
 .vector-view.checker { background: repeating-conic-gradient(#d9dee4 0% 25%, #f4f6f8 0% 50%) 0 0 / 16px 16px; }
 .idphoto-side .swatches span { width: 24px; height: 24px; border-radius: 4px; border: 1px solid var(--line); display: inline-block; }
+
+/* ประมวลผลหลายภาพ */
+.batch { display: grid; grid-template-columns: 480px 1fr; gap: 16px; align-items: start; }
+.batch-list { display: flex; flex-direction: column; gap: 8px; min-height: 440px; border-radius: 8px; }
+.batch-list.drag-over { outline: 3px dashed var(--blue); outline-offset: 2px; }
+.batch-list ul { list-style: none; margin: 0; padding: 0; max-height: 420px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
+.batch-item { display: grid; grid-template-columns: 1fr auto auto auto auto; gap: 8px; align-items: center; padding: 5px 8px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.batch-item:last-child { border-bottom: 0; }
+.batch-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.batch-item.run { background: #EEF5FC; }
+.batch-item.done .batch-status { color: #1E7B45; }
+.batch-item.error .batch-status { color: #B42318; white-space: normal; max-width: 220px; }
+.batch-empty { width: auto; height: 380px; }
+.warn-text { color: #9A6700; }
