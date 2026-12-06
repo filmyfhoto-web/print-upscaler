@@ -82,6 +82,7 @@ export function TopToolbar() {
               { label: 'บันทึกเป็นเทมเพลต…', action: () => s.openDialog('saveTemplate'), disabled: !has },
               sep,
               { label: 'ส่งออกไฟล์งานพิมพ์…', shortcut: `${MOD}E`, action: () => cmd.exportDialog(), disabled: !has },
+              { label: 'จัดหน้าพิมพ์ (หลายชิ้นต่อแผ่น)…', action: () => s.openDialog('imposition') },
             ]}
           />
           <Menu

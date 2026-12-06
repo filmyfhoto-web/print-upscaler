@@ -15,6 +15,7 @@ import { IdPhotoDialog } from './dialogs/IdPhotoDialog';
 import { UpscaleDialog } from './dialogs/UpscaleDialog';
 import { TextReplaceDialog } from './dialogs/TextReplaceDialog';
 import { VectorizeDialog } from './dialogs/VectorizeDialog';
+import { ImpositionDialog } from './dialogs/ImpositionDialog';
 import { NewDocumentDialog } from './dialogs/NewDocumentDialog';
 import { ExportDialog } from './dialogs/ExportDialog';
 import { TemplatesDialog } from './dialogs/TemplatesDialog';
@@ -252,6 +253,7 @@ export function App() {
       {s.dialog === 'upscale' && <UpscaleDialog />}
       {s.dialog === 'textReplace' && <TextReplaceDialog />}
       {s.dialog === 'vectorize' && <VectorizeDialog />}
+      {s.dialog === 'imposition' && <ImpositionDialog />}
       {s.busy && !s.progress && <div className="busy-overlay" />}
       <Toasts />
     </div>

@@ -396,3 +396,36 @@ export async function renderPreview(doc: DesignDocument, maxPx = 360): Promise<s
   const r = await renderTiles(objects, { x: 0, y: 0, width: W, height: H }, dpi);
   return URL.createObjectURL(r.tiles[0]!.blob);
 }
+
+/**
+ * เรนเดอร์งานทั้งชิ้นเป็น PNG ไฟล์เดียว (ใช้จัดหน้าพิมพ์) — รวมระยะตัดตกได้, พื้นขาวถ้างานไม่มีสีพื้น
+ * จำกัดตามขนาด canvas ของเบราว์เซอร์ (ด้านละไม่เกิน ~16384 px) — งานใหญ่กว่านั้นให้ลด DPI
+ */
+export async function renderDocumentPng(doc: DesignDocument, dpi: number, includeBleed: boolean, onProgress?: (d: number, t: number) => void): Promise<{ blob: Blob; width: number; height: number }> {
+  const missing = await ensureDocumentFonts(doc);
+  if (missing.length) throw new Error(`ไม่พบฟอนต์: ${missing.join(', ')} กรุณาอัปโหลดฟอนต์ก่อน`);
+  const b = includeBleed ? doc.bleedMm : 0;
+  const region = { x: -b, y: -b, width: doc.size.widthMm + 2 * b, height: doc.size.heightMm + 2 * b };
+  const pxW = Math.round((region.width * dpi) / 25.4);
+  const pxH = Math.round((region.height * dpi) / 25.4);
+  if (!browserCanStitch(pxW, pxH)) throw new Error(`งานใหญ่เกินไปสำหรับจัดหน้าพิมพ์ที่ ${dpi} DPI (${pxW.toLocaleString()}×${pxH.toLocaleString()} px) — ลด DPI`);
+  const objects = await buildObjects(doc, true, false);
+  if (!doc.background) objects.unshift(new Rect({ left: region.x + region.width / 2, top: region.y + region.height / 2, width: region.width, height: region.height, fill: '#FFFFFF', strokeWidth: 0, objectCaching: false }));
+  const r = await renderTiles(objects, region, dpi, onProgress);
+  const blob = r.tiles.length === 1 ? r.tiles[0]!.blob : await stitchInBrowser(r.width, r.height, r.tiles);
+  return { blob, width: r.width, height: r.height };
+}
+
+/** หมุนภาพ 90° ตามเข็มนาฬิกา (สำหรับวางชิ้นงานแนวขวางบนแผ่น) */
+export async function rotateImage90(blob: Blob): Promise<Blob> {
+  const bmp = await createImageBitmap(blob);
+  const c = document.createElement('canvas');
+  c.width = bmp.height;
+  c.height = bmp.width;
+  const g = c.getContext('2d')!;
+  g.translate(c.width, 0);
+  g.rotate(Math.PI / 2);
+  g.drawImage(bmp, 0, 0);
+  bmp.close();
+  return canvasToBlob(c);
+}
