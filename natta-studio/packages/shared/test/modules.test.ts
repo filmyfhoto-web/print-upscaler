@@ -23,7 +23,7 @@ describe('studio modules (V4 menu)', () => {
   });
 
   it('template shortcuts point at real template categories', () => {
-    const cats = new Set(TEMPLATE_CATEGORIES.map((c) => c.id));
+    const cats = new Set<string>(TEMPLATE_CATEGORIES.map((c) => c.id));
     for (const m of STUDIO_MODULES) if (m.action.kind === 'templates' && m.action.category) expect(cats.has(m.action.category)).toBe(true);
   });
 
