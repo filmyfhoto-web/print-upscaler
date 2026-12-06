@@ -45,57 +45,9 @@ export interface DesignAi {
   editLayers(req: { instruction: string; summary: unknown; selectedIds: string[] }): Promise<AiCallResult<AiEditResponse>>;
 }
 
-const FONTS = 'Sarabun (อ่านง่าย ทางการ), Prompt (ทันสมัย), Kanit (หนา ตัวโปสเตอร์), Krub, Mitr, Chakra Petch (เทคโนโลยี), Bai Jamjuree, Charm (ลายมือ หรูหรา งานพิธี), Pridi, Taviraj (มีหัว ทางการ)';
-
-export const LAYOUT_SYSTEM_PROMPT = `คุณคือนักออกแบบกราฟิกงานพิมพ์มืออาชีพของร้านป้ายในประเทศไทย (NATTA GROUP)
-หน้าที่ของคุณคือออกแบบ "เลย์เอาต์" ของป้าย/สื่อสิ่งพิมพ์ เป็น JSON ที่ระบบจะแปลงเป็นเลเยอร์จริงบนแคนวาส
-(ข้อความ รูปภาพ โลโก้ พื้นหลัง กรอบ กราฟิก แยกกันทุกชิ้น)
-
-กฎสำคัญ:
-1. ข้อความ: ใช้ข้อความของลูกค้า "ตรงตัวอักษรทุกตัว" ห้ามสะกดใหม่ ห้ามเปลี่ยนสระ/วรรณยุกต์ ห้ามแปล ห้ามย่อ
-   คุณขึ้นบรรทัดใหม่ (\\n) ระหว่างคำได้เพื่อให้สวยงาม แต่ต้องไม่ตัดกลางคำ
-2. ข้อความต้องเป็นเลเยอร์ kind="text" เสมอ ห้ามใส่ข้อความใน imagePrompt ของพื้นหลัง
-3. รูปภาพ/โลโก้: ใช้ได้เฉพาะ assetId ที่ให้ไว้ในรายการเท่านั้น รูปบุคคลเป็นรูปจริง ห้ามขอให้สร้างใบหน้าใหม่
-   วางกรอบรูปตามสัดส่วนภาพจริง (ระบบจะรักษาสัดส่วนให้)
-4. พิกัดเป็น % ของขนาดงาน วัตถุสำคัญ (ข้อความ โลโก้) ต้องอยู่ห่างขอบอย่างน้อย 4% (Safe Zone)
-5. ป้ายขนาดใหญ่มองจากระยะไกล: หัวเรื่องควรสูง 8-20% ของความสูงงาน ใช้สีตัดกันชัดเจน
-   ข้อความบนพื้นที่มีลวดลายให้ใส่เส้นขอบ (strokes) หรือเงา
-6. เรียง elements จากล่างสุดไปบนสุด (shape/กรอบพื้นหลังก่อน แล้วรูป แล้วข้อความ)
-7. ฟอนต์ที่มี: ${FONTS}
-8. แต่ละแบบ (variant) ต้องแตกต่างกันจริงในเลย์เอาต์/โทน ไม่ใช่แค่เปลี่ยนสี
-9. ตอบเป็น JSON ตาม schema เท่านั้น`;
-
-export function buildLayoutUserText(req: LayoutRequest): string {
-  const orientation = req.widthMm >= req.heightMm ? 'แนวนอน' : 'แนวตั้ง';
-  const lines = [
-    `ขนาดงาน: ${(req.widthMm / 10).toFixed(1)} × ${(req.heightMm / 10).toFixed(1)} ซม. (${orientation}, สัดส่วน ${(req.widthMm / req.heightMm).toFixed(3)}:1)`,
-    `โทนสีที่ต้องการ: ${req.colorTone || 'ให้นักออกแบบเลือกตามความเหมาะสม'}`,
-    `จำนวนแบบที่ต้องการ: ${req.variants}`,
-    '',
-    'รายละเอียดงานจากลูกค้า:',
-    req.prompt.trim(),
-    '',
-    'ข้อความที่ต้องใช้ (คัดลอกตรงตัวอักษร ทุกบรรทัดต้องอยู่ในงาน):',
-    ...(req.requiredTexts.length ? req.requiredTexts.map((t, i) => `${i + 1}. «${t}»`) : ['(ลูกค้าไม่ได้ระบุ ให้ใช้ข้อความจากรายละเอียดงาน)']),
-    '',
-    req.allowExtraCopy
-      ? 'อนุญาตให้เพิ่มข้อความประกอบสั้น ๆ ได้ (เช่น คำโปรย) แต่ข้อความลูกค้าต้องตรงตัวอักษร'
-      : 'ห้ามเพิ่มข้อความอื่นนอกเหนือจากข้อความลูกค้า',
-    '',
-    'รูปภาพที่มี (ใช้ assetId นี้เท่านั้น):',
-    ...(req.assets.filter((a) => a.kind !== 'reference').length
-      ? req.assets.filter((a) => a.kind !== 'reference').map((a) => `- assetId="${a.id}" ประเภท=${a.kind === 'logo' ? 'โลโก้' : 'รูปถ่าย'} ขนาด ${a.width}×${a.height}px (สัดส่วน ${(a.width / a.height).toFixed(2)})${a.name ? ` ชื่อ "${a.name}"` : ''}`)
-      : ['- ไม่มี']),
-    '',
-    req.allowGeneratedBackground
-      ? 'พื้นหลัง: เลือก kind="generated" ได้ถ้าเหมาะสม โดยเขียน imagePrompt ภาษาอังกฤษบรรยายภาพพื้นหลัง (ห้ามมีตัวอักษร คน หรือใบหน้า)'
-      : 'พื้นหลัง: ใช้ได้เฉพาะ kind="solid" หรือ "gradient" (ไม่อนุญาตให้สร้างภาพ)',
-  ];
-  if (req.images.length) {
-    lines.push('', `แนบภาพไว้ ${req.images.length} ภาพ: ${req.images.map((i) => i.label).join(', ')}`);
-  }
-  return lines.join('\n');
-}
+// พร้อมท์ออกแบบเลย์เอาต์อยู่ใน shared (ใช้ร่วมกับโหมด GPT Assisted ฝั่งหน้าจอ)
+export { LAYOUT_SYSTEM_PROMPT, buildLayoutUserText } from '@natta/shared';
+import { LAYOUT_SYSTEM_PROMPT, buildLayoutUserText } from '@natta/shared';
 
 /** ข้อความคำสั่งแก้ไขเลเยอร์ที่เลือก (ใช้ร่วมกันทุกผู้ให้บริการ) */
 export function buildEditUserText(req: { instruction: string; summary: unknown; selectedIds: string[] }): string {

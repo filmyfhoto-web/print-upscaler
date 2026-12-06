@@ -416,3 +416,20 @@
 - ไม่มีสวมชุด/ชุดครุยอัตโนมัติด้วย AI — ชุดเป็นภาพของร้านวางทับ ต้องปรับตำแหน่งเอง
 - ตัดฉากด้วย MODNet เหมาะกับภาพบุคคล (macOS เฉพาะ Apple Silicon) · โหมดเว็บต้องเข้าสู่ระบบ
 
+## V4.0 — โหมด GPT Assisted (ใช้ ChatGPT ช่วยออกแบบ ไม่ต้องมี API Key)
+### เพิ่ม
+- หน้า **ออกแบบป้ายด้วย AI** มีส่วน "ไม่มี API Key? ใช้ ChatGPT ช่วยออกแบบ" (เปิดอัตโนมัติเมื่อไม่ได้เข้าสู่ระบบหรือเซิร์ฟเวอร์ยังไม่ตั้งค่า AI)
+  - **คัดลอกคำสั่ง**: กฎการออกแบบชุดเดียวกับโหมด API + ขนาด/สไตล์/สี/ข้อความที่ต้องมี + JSON Schema จริง (`z.toJSONSchema`) — ไม่มีรูปลูกค้า ไม่บังคับภาพพื้นหลัง AI
+  - **วางคำตอบ**: แกะโค้ดบล็อก เติมฟิลด์ที่ ChatGPT ละไว้เป็น null เปลี่ยนพื้นหลัง generated เป็นไล่สี ตรวจตาม `AiLayoutResponseSchema` → แปลงเป็นเลเยอร์จริงในเครื่องด้วย `aiVariantToDocument` (ตรวจ asset และคืนค่าข้อความลูกค้า/เติมบรรทัดที่ขาดเหมือนโหมด API)
+  - ข้อความผิดพลาดภาษาไทยเมื่อวางข้อความที่ไม่ใช่ JSON / JSON ถูกตัด / ผิดรูปแบบ
+- ย้าย `LAYOUT_SYSTEM_PROMPT` และ `buildLayoutUserText` จากเซิร์ฟเวอร์ไป `packages/shared/src/ai-prompt.ts` (เซิร์ฟเวอร์ re-export ชื่อเดิม พฤติกรรมโหมด API ไม่เปลี่ยน) + `buildGptAssistedPrompt` `parseGptLayoutReply` + ทดสอบ 3 ชุด
+- ทดสอบในเบราว์เซอร์โดยไม่เข้าสู่ระบบ: คัดลอกคำสั่ง (มีข้อความลูกค้า/ขนาด) → วางคำตอบตัวอย่าง 2 แบบ → แสดงผล → เปิดแบบที่ 2 (ระบบเติม "กาแฟสดทุกวัน" ที่ขาดให้) — คำตอบตัวอย่างอยู่ในสคริปต์ทดสอบเท่านั้น
+
+### แก้ไขไฟล์
+- ใหม่: `packages/shared/src/ai-prompt.ts`, `packages/shared/test/ai-prompt.test.ts`
+- แก้: `packages/shared/src/index.ts`, `packages/shared/src/modules.ts`, `apps/server/src/ai/claude.ts`, `apps/desktop/src/dialogs/AiSignDialog.tsx`, `apps/desktop/src/styles.css`, `README.md`, `docs/USER_GUIDE.md`
+
+### ข้อจำกัด (ตามจริง)
+- ไม่ได้เชื่อม ChatGPT อัตโนมัติ — พนักงานคัดลอก/วางเอง (ใช้บัญชี ChatGPT ของร้าน) · ChatGPT ไม่เห็นรูป/โลโก้ (โลโก้ที่อัปโหลดแล้วยังวางตามรหัสได้)
+- คุณภาพแบบขึ้นกับคำตอบของ ChatGPT
+

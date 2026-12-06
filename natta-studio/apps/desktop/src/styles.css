@@ -569,3 +569,6 @@ label.attach { position: relative; }
 .portrait-outfits button.on { border-color: var(--blue); background: var(--blue-soft); box-shadow: 0 0 0 1px var(--blue) inset; }
 .portrait-outfits button.add { border-style: dashed; color: var(--blue); }
 .chip.on { border-color: var(--blue); background: var(--blue-soft); color: var(--navy); }
+.aisign-gpt { margin-top: 12px; }
+.aisign-gpt textarea { width: 100%; }
+.gpt-prompt { font-family: ui-monospace, monospace; font-size: 11px; color: var(--muted); }

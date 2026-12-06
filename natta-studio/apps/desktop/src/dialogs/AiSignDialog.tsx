@@ -7,7 +7,10 @@ import {
   AI_SIGN_REQUIRED_MAX_LINES,
   AI_SIGN_SIZES,
   AI_SIGN_STYLES,
+  aiVariantToDocument,
+  buildGptAssistedPrompt,
   buildSignBrief,
+  parseGptLayoutReply,
   parseRequiredLines,
   signDpiFor,
   type AiSignStyle,
@@ -69,12 +72,16 @@ export function AiSignDialog() {
   const [colors, setColors] = useState<string[]>([]);
   const [required, setRequired] = useState('');
   const [variants, setVariants] = useState(2);
-  const [logos, setLogos] = useState<Array<{ id: string; name: string; thumb: string }>>([]);
+  const [logos, setLogos] = useState<Array<{ id: string; name: string; thumb: string; width: number; height: number }>>([]);
   const [genBg, setGenBg] = useState(false);
   const [status, setStatus] = useState<AiStatus | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [results, setResults] = useState<Array<AiDesignVariant & { preview?: string }>>([]);
   const [pick, setPick] = useState(0);
+  // โหมด GPT Assisted: ไม่ต้องมี API Key — คัดลอกพร้อมท์ไปวางใน ChatGPT แล้ววางคำตอบกลับ
+  const [gptOpen, setGptOpen] = useState(false);
+  const [gptReply, setGptReply] = useState('');
+  const [gptPrompt, setGptPrompt] = useState<string | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -85,6 +92,10 @@ export function AiSignDialog() {
   }, [user]);
 
   const layoutReady = !!(status?.layout?.configured ?? status?.claude.configured);
+  // ไม่มี AI ผ่านเซิร์ฟเวอร์ → เปิดโหมด ChatGPT ให้เห็นทันที
+  useEffect(() => {
+    if (!user || (status && !layoutReady)) setGptOpen(true);
+  }, [user, status, layoutReady]);
   const req = parseRequiredLines(required);
   const valid = w > 0 && h > 0 && w <= 2000 && h <= 2000;
   const dpi = signDpiFor(w, h);
@@ -106,10 +117,10 @@ export function AiSignDialog() {
     if (!files.length) return;
     setBusy('กำลังอัปโหลดโลโก้…');
     try {
-      const out: Array<{ id: string; name: string; thumb: string }> = [];
+      const out: Array<{ id: string; name: string; thumb: string; width: number; height: number }> = [];
       for (const f of files.slice(0, 3)) {
         const info = await api.uploadAsset(f, 'logo');
-        out.push({ id: info.id, name: f.name, thumb: URL.createObjectURL(f) });
+        out.push({ id: info.id, name: f.name, thumb: URL.createObjectURL(f), width: info.width ?? 1000, height: info.height ?? 1000 });
       }
       setLogos((l) => [...l, ...out].slice(0, 3));
     } catch (e) {
@@ -138,16 +149,64 @@ export function AiSignDialog() {
         allowGeneratedBackground: genBg && !!status?.imageProvider.configured,
         allowExtraCopy: false,
       });
-      const out: Array<AiDesignVariant & { preview?: string }> = [];
-      for (const v of r.variants) {
-        await loadDocumentFonts(v.document);
-        out.push({ ...v, preview: await renderPreview(v.document, 900).catch(() => undefined) });
-      }
-      setResults(out);
-      setPick(0);
+      const out = await showResults(r.variants);
       useApp.getState().toast('success', `ได้แบบป้าย ${out.length} แบบ (ค่าใช้จ่าย ~$${r.usage.costUsd.toFixed(3)})`);
     } catch (e) {
       reportError(e, 'ออกแบบไม่สำเร็จ');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const showResults = async (vs: AiDesignVariant[]) => {
+    const out: Array<AiDesignVariant & { preview?: string }> = [];
+    for (const v of vs) {
+      await loadDocumentFonts(v.document);
+      out.push({ ...v, preview: await renderPreview(v.document, 900).catch(() => undefined) });
+    }
+    setResults(out);
+    setPick(0);
+    return out;
+  };
+
+  const gptRequest = () => {
+    const brief = buildSignBrief({ text, styleId, colors });
+    return {
+      prompt: brief.prompt,
+      widthMm: w * 10,
+      heightMm: h * 10,
+      colorTone: brief.colorTone,
+      variants,
+      requiredTexts: req.lines,
+      assets: logos.map((l) => ({ id: l.id, kind: 'logo' as const, width: l.width, height: l.height, name: l.name })),
+      allowGeneratedBackground: false,
+      allowExtraCopy: false,
+    };
+  };
+  const copyGptPrompt = async () => {
+    const p = buildGptAssistedPrompt(gptRequest());
+    setGptPrompt(p);
+    try {
+      await navigator.clipboard.writeText(p);
+      useApp.getState().toast('success', 'คัดลอกคำสั่งแล้ว — เปิด ChatGPT วาง (Ctrl+V) แล้วส่ง');
+    } catch {
+      useApp.getState().toast('info', 'คัดลอกอัตโนมัติไม่ได้ — เลือกข้อความในกล่องด้านล่างแล้วกด Ctrl+C');
+    }
+  };
+  const importGpt = async () => {
+    const r = parseGptLayoutReply(gptReply);
+    if (!r.ok) return reportError(new Error(r.error));
+    setBusy('กำลังแปลงคำตอบเป็นแบบป้าย…');
+    try {
+      const rq = gptRequest();
+      const vs: AiDesignVariant[] = r.data.variants.map((v, i) => {
+        const { document, report } = aiVariantToDocument(v, { name: v.title || `แบบที่ ${i + 1}`, widthMm: rq.widthMm, heightMm: rq.heightMm, dpi, assets: rq.assets, requiredTexts: rq.requiredTexts });
+        return { title: v.title, concept: v.concept, document, warnings: report.warnings, restoredTexts: report.restoredTexts };
+      });
+      const out = await showResults(vs);
+      useApp.getState().toast('success', `แปลงคำตอบจาก ChatGPT ได้ ${out.length} แบบ (ไม่มีค่าใช้จ่ายจากระบบ)`);
+    } catch (e) {
+      reportError(e, 'แปลงคำตอบไม่สำเร็จ');
     } finally {
       setBusy(null);
     }
@@ -364,7 +423,7 @@ export function AiSignDialog() {
             ) : (
               <>
                 <span className="muted small">
-                  {!layoutReady ? '⚠ ยังไม่ได้ตั้งค่า AI ออกแบบที่เซิร์ฟเวอร์ (OPENAI_API_KEY หรือ ANTHROPIC_API_KEY) — แจ้งผู้ดูแลระบบ' : text.trim().length < 3 ? 'พิมพ์รายละเอียดป้ายในข้อ 1 ก่อน' : `ใช้งบ AI ของร้าน (มีเพดานรายวัน/รายเดือน) · ไม่ส่งข้อมูลลูกค้า`}
+                  {!layoutReady ? '⚠ ยังไม่ได้ตั้งค่า AI ออกแบบที่เซิร์ฟเวอร์ — ใช้ "ChatGPT ช่วยออกแบบ" ด้านล่างแทนได้' : text.trim().length < 3 ? 'พิมพ์รายละเอียดป้ายในข้อ 1 ก่อน' : `ใช้งบ AI ของร้าน (มีเพดานรายวัน/รายเดือน) · ไม่ส่งข้อมูลลูกค้า`}
                 </span>
                 <button className="btn primary big" disabled={!canGo} onClick={() => void generate()}>
                   ✨ ออกแบบป้าย {variants} แบบ
@@ -372,6 +431,35 @@ export function AiSignDialog() {
               </>
             )}
           </div>
+
+          <section className={`aisign-more aisign-gpt${gptOpen ? ' open' : ''}`}>
+            <button className="more-head" onClick={() => setGptOpen((o) => !o)} aria-expanded={gptOpen}>
+              <span className="more-ico" aria-hidden>
+                {gptOpen ? '−' : '+'}
+              </span>
+              <b>ไม่มี API Key? ใช้ ChatGPT ช่วยออกแบบ</b>
+              <span className="muted small">ไม่ต้องเข้าสู่ระบบ · ไม่มีค่าใช้จ่ายจากระบบ</span>
+            </button>
+            {gptOpen && (
+              <div className="more-body">
+                <p className="muted small">
+                  1) กรอกข้อ 1–3 ด้านบน แล้วกด <b>คัดลอกคำสั่ง</b> → 2) เปิด ChatGPT (บัญชีของร้าน) วางแล้วส่ง → 3) คัดลอกคำตอบทั้งหมดมาวางในช่องด้านล่าง → 4) กด <b>แปลงเป็นแบบป้าย</b>
+                </p>
+                <div className="row">
+                  <button className="btn" disabled={text.trim().length < 3 || !valid} onClick={() => void copyGptPrompt()}>
+                    📋 คัดลอกคำสั่งสำหรับ ChatGPT
+                  </button>
+                  <span className="muted small">{text.trim().length < 3 ? 'พิมพ์รายละเอียดในข้อ 1 ก่อน' : 'คำสั่งมีรายละเอียดงานและข้อความที่ต้องมี — ไม่มีรูปลูกค้า'}</span>
+                </div>
+                {gptPrompt && <textarea className="gpt-prompt" rows={3} readOnly value={gptPrompt} onFocus={(e) => e.currentTarget.select()} aria-label="คำสั่งสำหรับ ChatGPT" />}
+                <textarea rows={5} value={gptReply} onChange={(e) => setGptReply(e.target.value)} placeholder="วางคำตอบจาก ChatGPT ที่นี่ (รวมโค้ดบล็อก ```json ได้)" aria-label="คำตอบจาก ChatGPT" />
+                <button className="btn primary" disabled={!gptReply.trim() || !!busy} onClick={() => void importGpt()}>
+                  แปลงเป็นแบบป้าย
+                </button>
+                <p className="muted small">ระบบตรวจรูปแบบคำตอบ แปลงเป็นเลเยอร์จริงในเครื่อง และคืนค่าข้อความลูกค้าให้ตรงทุกตัว · ChatGPT อาจออกแบบได้ไม่สวยเท่าโหมด API (ไม่เห็นโลโก้/รูป)</p>
+              </div>
+            )}
+          </section>
         </div>
 
         <div className="aisign-preview">
