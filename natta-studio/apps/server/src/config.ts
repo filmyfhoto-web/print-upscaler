@@ -20,6 +20,8 @@ export interface Config {
   corsOrigins: string[];
   adminUsername: string;
   adminPassword: string;
+  /** ตั้งรหัสผ่านของ ADMIN_USERNAME ใหม่จาก ADMIN_PASSWORD ตอนเริ่มเซิร์ฟเวอร์ (ใช้ชั่วคราวเมื่อลืมรหัส) */
+  adminResetPassword: boolean;
   anthropicApiKey: string;
   claudeModel: string;
   /** ผู้ให้บริการ AI จัดเลย์เอาต์ */
@@ -60,9 +62,10 @@ export function loadConfig(env = process.env): Config {
     dbSsl: env.DB_SSL === 'true' || /render\.com|sslmode=require/.test(env.DATABASE_URL ?? ''),
     jwtSecret: jwtSecret || 'dev-only-secret-change-me-dev-only-secret',
     jwtExpires: env.JWT_EXPIRES ?? '12h',
-    corsOrigins: (env.CORS_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+    corsOrigins: (env.CORS_ORIGINS ?? '').split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean),
     adminUsername: env.ADMIN_USERNAME ?? '',
     adminPassword: env.ADMIN_PASSWORD ?? '',
+    adminResetPassword: ['true', '1', 'yes'].includes((env.ADMIN_RESET_PASSWORD ?? '').trim().toLowerCase()),
     anthropicApiKey: env.ANTHROPIC_API_KEY ?? '',
     claudeModel: env.CLAUDE_MODEL ?? 'claude-opus-5-5',
     layoutProvider,

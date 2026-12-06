@@ -9,7 +9,7 @@ import { createEmptyDocument, type AiLayoutResponse, type AiEditResponse } from 
 import { loadConfig } from '../src/config';
 import { createPool, migrate, type Db } from '../src/db';
 import { createApp } from '../src/app';
-import { ensureAdmin } from '../src/auth';
+import { ensureAdmin, resetAdminPassword } from '../src/auth';
 import type { DesignAi, LayoutRequest } from '../src/ai/claude';
 import type { ImageProvider } from '../src/ai/image-provider';
 
@@ -74,6 +74,7 @@ class TestImageProvider implements ImageProvider {
 
 let db: Db;
 let app: ReturnType<typeof createApp>['app'];
+let cfg: ReturnType<typeof loadConfig>;
 let adminToken = '';
 let empToken = '';
 const ai = new TestDesignAi();
@@ -84,7 +85,7 @@ beforeAll(async () => {
   await admin.connect();
   await admin.query(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`);
   await admin.end();
-  const cfg = { ...loadConfig({ ...process.env, NODE_ENV: 'test' }), databaseUrl: DB_URL, dbSchema: SCHEMA, adminUsername: 'admin', adminPassword: 'admin-pass-123', aiPerUserDailyLimitUsd: 1 };
+  cfg = { ...loadConfig({ ...process.env, NODE_ENV: 'test' }), databaseUrl: DB_URL, dbSchema: SCHEMA, adminUsername: 'admin', adminPassword: 'admin-pass-123', aiPerUserDailyLimitUsd: 1 };
   db = createPool(cfg);
   await migrate(db, SCHEMA);
   await migrate(db, SCHEMA); // ต้องรันซ้ำได้
@@ -129,6 +130,19 @@ describe('auth & users', () => {
     empToken = l.body.token;
     expect(l.body.user.role).toBe('employee');
     expect((await request(app).get('/api/users').set('Authorization', `Bearer ${empToken}`)).status).toBe(403);
+  });
+
+  it('ADMIN_RESET_PASSWORD resets the admin password from ADMIN_PASSWORD; CORS origins ignore trailing slash', async () => {
+    expect(await resetAdminPassword({ ...cfg, adminPassword: 'new-admin-pass-1' }, db)).toBe(false); // ปิดอยู่ = ไม่ทำอะไร
+    expect(await resetAdminPassword({ ...cfg, adminResetPassword: true, adminPassword: 'new-admin-pass-1' }, db)).toBe(true);
+    expect((await request(app).post('/api/auth/login').send({ username: 'admin', password: 'admin-pass-123' })).status).toBe(401);
+    expect((await request(app).post('/api/auth/login').send({ username: 'admin', password: 'new-admin-pass-1' })).status).toBe(200);
+    await resetAdminPassword({ ...cfg, adminResetPassword: true }, db); // คืนค่าเดิมให้เทสต์อื่น
+    const env = { ...process.env, NODE_ENV: 'test', ADMIN_RESET_PASSWORD: 'TRUE', CORS_ORIGINS: 'https://a.onrender.com/ , https://b.example' };
+    const c = loadConfig(env);
+    expect(c.adminResetPassword).toBe(true);
+    expect(c.corsOrigins).toEqual(['https://a.onrender.com', 'https://b.example']);
+    expect(loadConfig({ ...process.env, NODE_ENV: 'test' }).adminResetPassword).toBe(false);
   });
 
   it('deactivated user token stops working immediately', async () => {

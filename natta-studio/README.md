@@ -119,6 +119,7 @@ npm run dist:linux    # บน Linux  → *.AppImage
 | `IMAGE_COST_USD`, `CLAUDE_INPUT_USD_PER_MTOK`, `CLAUDE_OUTPUT_USD_PER_MTOK` | 0.25 / 4 / 20 | ราคาที่ใช้ประมาณการงบ — ปรับให้ตรงราคาจริง |
 | `MAX_UPLOAD_MB` | 60 | ขนาดไฟล์อัปโหลดสูงสุด |
 | `DISABLED_MODULES` | ว่าง | Feature Flags: id โมดูลที่ซ่อนจากเมนู คั่นด้วย `,` (ดู `packages/shared/src/modules.ts`) |
+| `ADMIN_RESET_PASSWORD` | ว่าง | ใส่ `true` ชั่วคราวเมื่อลืมรหัส admin: ตอนเริ่มเซิร์ฟเวอร์จะตั้งรหัสของ `ADMIN_USERNAME` เป็น `ADMIN_PASSWORD` — เข้าได้แล้วให้ลบออก |
 
 ---
 

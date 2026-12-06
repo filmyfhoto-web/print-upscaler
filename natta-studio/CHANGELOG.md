@@ -36,3 +36,8 @@
 - `render.yaml`: ใช้ `npm ci --include=dev` ทั้ง API และเว็บ (Render ตั้ง `NODE_ENV=production` ทำให้ `npm ci` ข้าม devDependencies เช่น esbuild/vite แล้ว build ล้ม)
 - `apps/server/package.json`: ย้าย `esbuild` เป็น dependency ของเซิร์ฟเวอร์ (ใช้ใน `build.mjs`) เพื่อให้ build ได้แม้คำสั่ง build เดิม (`npm ci` ไม่มี `--include=dev`) ยังค้างอยู่ใน Render
 - ทดสอบจำลอง: ติดตั้งใหม่ + build + `npm start` โหมด production → migration, สร้าง admin, `/api/health`, `/api/features`, login ผ่าน; เมื่อไม่มี `OPENAI_API_KEY` เซิร์ฟเวอร์ยังเปิดได้ และแสดงว่า AI ยังไม่ตั้งค่า
+
+## แก้ปัญหาเข้าสู่ระบบบน Render
+- `ADMIN_RESET_PASSWORD=true` (ใหม่): ตั้งรหัสผ่านของ `ADMIN_USERNAME` ใหม่จาก `ADMIN_PASSWORD` ตอนเริ่มเซิร์ฟเวอร์ — เดิม `ADMIN_PASSWORD` ใช้เฉพาะตอนสร้าง admin ครั้งแรก แก้ทีหลังไม่มีผล (`apps/server/src/auth.ts`, `config.ts`, `index.ts`)
+- `CORS_ORIGINS` ไม่สนใจ `/` ท้ายลิงก์แล้ว (เดิมใส่ `https://...onrender.com/` จะเชื่อมต่อไม่ได้)
+- เทสต์ใหม่ใน `apps/server/test/api.test.ts`

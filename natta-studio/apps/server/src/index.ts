@@ -1,7 +1,7 @@
 import { loadConfig } from './config';
 import { createPool, migrate } from './db';
 import { createApp } from './app';
-import { ensureAdmin } from './auth';
+import { ensureAdmin, resetAdminPassword } from './auth';
 import { createDesignAi } from './ai/design-ai';
 import { createImageProvider } from './ai/image-provider';
 
@@ -11,6 +11,9 @@ async function main() {
   const applied = await migrate(db, cfg.dbSchema);
   if (applied.length) console.log(`[natta] migrations: ${applied.join(', ')}`);
   if (await ensureAdmin(cfg, db)) console.log(`[natta] สร้างบัญชีผู้ดูแลระบบ "${cfg.adminUsername}" แล้ว`);
+  if (await resetAdminPassword(cfg, db)) {
+    console.warn(`[natta] ตั้งรหัสผ่านของ "${cfg.adminUsername.toLowerCase()}" ใหม่จาก ADMIN_PASSWORD แล้ว — เข้าสู่ระบบได้แล้วให้ลบ ADMIN_RESET_PASSWORD ออกจาก Environment`);
+  }
 
   const ai = createDesignAi(cfg);
   const images = createImageProvider(cfg);

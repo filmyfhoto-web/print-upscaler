@@ -85,3 +85,22 @@ export async function ensureAdmin(cfg: Config, db: Db): Promise<boolean> {
   ]);
   return true;
 }
+
+/**
+ * ADMIN_RESET_PASSWORD=true: ตั้งรหัสผ่านของบัญชี ADMIN_USERNAME เป็น ADMIN_PASSWORD
+ * (เปิดใช้งานบัญชีและให้สิทธิ์ admin ถ้ายังไม่มีบัญชีนี้จะสร้างให้) — ใช้ชั่วคราวเมื่อลืมรหัส แล้วลบค่านี้ออก
+ */
+export async function resetAdminPassword(cfg: Config, db: Db): Promise<boolean> {
+  if (!cfg.adminResetPassword) return false;
+  if (!cfg.adminUsername || !cfg.adminPassword) {
+    console.warn('[natta] ADMIN_RESET_PASSWORD เปิดอยู่ แต่ยังไม่ได้ตั้ง ADMIN_USERNAME / ADMIN_PASSWORD');
+    return false;
+  }
+  const username = cfg.adminUsername.toLowerCase();
+  const hash = await hashPassword(cfg.adminPassword);
+  const r = await db.query("UPDATE users SET password_hash = $2, role = 'admin', active = TRUE WHERE username = $1", [username, hash]);
+  if (!r.rowCount) {
+    await db.query('INSERT INTO users (username, display_name, password_hash, role) VALUES ($1, $2, $3, $4)', [username, 'ผู้ดูแลระบบ', hash, 'admin']);
+  }
+  return true;
+}
