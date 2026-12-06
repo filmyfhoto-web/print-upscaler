@@ -6,7 +6,7 @@ services:
     runtime: node
     rootDir: natta-studio
     plan: starter
-    buildCommand: npm ci && npm run build -w @natta/server
+    buildCommand: npm ci --include=dev && npm run build -w @natta/server # NODE_ENV=production จะข้าม devDependencies (esbuild) ถ้าไม่ใส่ --include=dev
     startCommand: npm start -w @natta/server
     healthCheckPath: /api/health
     envVars:
@@ -49,7 +49,7 @@ services:
     name: natta-studio-web
     runtime: static
     rootDir: natta-studio
-    buildCommand: npm ci && npm run build:web -w @natta/desktop
+    buildCommand: npm ci --include=dev && npm run build:web -w @natta/desktop
     staticPublishPath: apps/desktop/dist
     envVars:
       - key: NODE_VERSION
