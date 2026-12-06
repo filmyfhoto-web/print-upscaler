@@ -17,6 +17,7 @@ import { TextReplaceDialog } from './dialogs/TextReplaceDialog';
 import { VectorizeDialog } from './dialogs/VectorizeDialog';
 import { ImpositionDialog } from './dialogs/ImpositionDialog';
 import { BatchDialog } from './dialogs/BatchDialog';
+import { StampDialog } from './dialogs/StampDialog';
 import { NewDocumentDialog } from './dialogs/NewDocumentDialog';
 import { ExportDialog } from './dialogs/ExportDialog';
 import { TemplatesDialog } from './dialogs/TemplatesDialog';
@@ -256,6 +257,7 @@ export function App() {
       {s.dialog === 'vectorize' && <VectorizeDialog />}
       {s.dialog === 'imposition' && <ImpositionDialog />}
       {s.dialog === 'batch' && <BatchDialog />}
+      {s.dialog === 'stamp' && <StampDialog />}
       {s.busy && !s.progress && <div className="busy-overlay" />}
       <Toasts />
     </div>

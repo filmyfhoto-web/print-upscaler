@@ -12,3 +12,4 @@ export * from './upscale';
 export * from './textreplace';
 export * from './imposition';
 export * from './batch';
+export * from './stamp';

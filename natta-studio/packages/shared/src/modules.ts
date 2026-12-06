@@ -16,7 +16,7 @@ export type ModuleAction =
   | { kind: 'newDocument' }
   | { kind: 'templates'; category?: string }
   | { kind: 'photoEdit'; panel?: 'properties' | 'ai' }
-  | { kind: 'openDialog'; dialog: 'projects' | 'settings' | 'users' | 'fonts' | 'idPhoto' | 'upscale' | 'vectorize' | 'imposition' | 'batch' }
+  | { kind: 'openDialog'; dialog: 'projects' | 'settings' | 'users' | 'fonts' | 'idPhoto' | 'upscale' | 'vectorize' | 'imposition' | 'batch' | 'stamp' }
   | { kind: 'library' }
   | { kind: 'none' };
 
@@ -49,7 +49,7 @@ export const STUDIO_MODULES: StudioModule[] = [
   // ----- DESIGN STUDIO -----
   { id: 'sign', group: 'design', label: 'ออกแบบป้าย', icon: '▭', status: 'ready', note: 'ป้ายไวนิล/โปสเตอร์ ขนาดมาตรฐานหรือกำหนดเอง พร้อม AI จัดเลย์เอาต์', action: { kind: 'newDocument' } },
   { id: 'sticker', group: 'design', label: 'สติกเกอร์', icon: '◎', status: 'partial', phase: 3, note: 'ออกแบบจากเทมเพลตสติ๊กเกอร์ได้ — ยังไม่มีเส้นไดคัท (Die-cut) และจัดเรียงบนแผ่น', action: { kind: 'templates', category: 'sticker' } },
-  { id: 'stamp', group: 'design', label: 'ตรายาง', icon: '⬭', status: 'planned', phase: 3, note: 'เทมเพลตตรายาง กลับด้าน และส่งออกขาว-ดำสำหรับทำบล็อก', action: none },
+  { id: 'stamp', group: 'design', label: 'ตรายาง', icon: '⬭', status: 'ready', note: 'ตรายางกลม/วงรี/สี่เหลี่ยม 9 ขนาดหรือกำหนดเอง เส้นเดียว/เส้นคู่ ข้อความโค้งบน-ล่าง (วางทีละตัวตามความยาวโค้งจริง สระ/วรรณยุกต์ไม่แยก) ข้อความกลางหลายบรรทัด ดาวคั่น ย่อขนาดอัตโนมัติ สีหมึก → เป็นเลเยอร์แก้ไขได้ + ไฟล์ทำบล็อกกลับด้านขาว-ดำ ส่งออก SVG เวกเตอร์หรือภาพ 1200 DPI — ข้อความโค้งเป็นตัวอักษรแยกทีละตัว (แก้คำต้องสร้างใหม่จากหน้าต่างนี้), ยังไม่มีโลโก้กลางวงอัตโนมัติ (วางภาพเองได้)', action: { kind: 'openDialog', dialog: 'stamp' } },
   { id: 'canvas', group: 'design', label: 'Canvas Editor', icon: '✎', status: 'ready', note: 'เอดิเตอร์เต็มรูปแบบ: ข้อความไทย รูปทรง เลเยอร์ จัดแนว', action: { kind: 'newDocument' } },
   { id: 'vectorize', group: 'design', label: 'แปลงเวกเตอร์', icon: '⟁', status: 'partial', note: 'โลโก้/กราฟิกสีเรียบ → SVG เวกเตอร์จริง ลากเส้นในเครื่อง (ไม่มีค่าใช้จ่าย) เลือกจำนวนสี/ความละเอียด ลบพื้นหลัง ทำความสะอาดภาพแตกด้วย AI ในเครื่อง ดาวน์โหลด SVG หรือวางลงงาน — ภาพถ่าย/ไล่เฉดสีได้ผลไม่ดี, ไฟล์ SVG เป็นสี RGB, ส่งออก PDF จากงานยังเป็นภาพตาม DPI', action: { kind: 'openDialog', dialog: 'vectorize' } },
 

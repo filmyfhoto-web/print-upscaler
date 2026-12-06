@@ -378,3 +378,13 @@ tr.inactive td { opacity: 0.5; }
 .batch-item.error .batch-status { color: #B42318; white-space: normal; max-width: 220px; }
 .batch-empty { width: auto; height: 380px; }
 .warn-text { color: #9A6700; }
+
+/* ตรายาง */
+.stamp-grid { display: grid; grid-template-columns: 1fr 440px; gap: 16px; }
+.stamp-form textarea, .stamp-form input:not([type]), .stamp-form select { width: 100%; }
+.stamp-preview { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.stamp-canvas { width: 440px; height: 440px; display: flex; align-items: center; justify-content: center; background: repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0 / 16px 16px; border: 1px solid var(--line); border-radius: 6px; }
+.stamp-canvas img { max-width: 420px; max-height: 420px; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+.stamp-inks { display: flex; gap: 6px; align-items: center; }
+.stamp-ink { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+.stamp-ink.active { box-shadow: 0 0 0 2px var(--navy); }
