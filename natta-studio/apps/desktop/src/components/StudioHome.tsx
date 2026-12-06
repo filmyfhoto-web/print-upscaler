@@ -31,7 +31,7 @@ export async function runModule(m: StudioModule) {
         await cmd.openPhotoForEditing(a.panel);
         break;
       case 'openDialog':
-        s.openDialog(a.dialog);
+        s.openDialog(a.dialog, a.props ?? {});
         break;
       case 'library':
         // คลังอยู่ในแถบขวาของเอดิเตอร์ — เปิดงานเปล่าถ้ายังไม่มีงาน

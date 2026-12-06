@@ -401,3 +401,12 @@ tr.inactive td { opacity: 0.5; }
 .restore-tag { position: absolute; top: 8px; line-height: 1.5; background: rgba(16,42,67,.8); color: #fff; font-size: 11px; padding: 2px 8px; border-radius: 10px; }
 .restore-tag.left { left: 8px; }
 .restore-tag.right { right: 8px; }
+
+/* คลังกรอบรูป / ฉากหลัง */
+.lib-h { font-size: 12.5px; color: var(--navy); margin: 6px 0; }
+.lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+.lib-item { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; background: #fff; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; font-size: 11.5px; text-align: center; }
+.lib-item:hover { border-color: var(--blue); box-shadow: 0 1px 4px rgba(63,130,196,.25); }
+.lib-item.shop { cursor: default; }
+.lib-item img, .lib-swatch { width: 100%; aspect-ratio: 3 / 4; object-fit: contain; border-radius: 4px; background: repeating-conic-gradient(#EEF1F4 0% 25%, #FFFFFF 0% 50%) 50% / 12px 12px; }
+.lib-swatch { border: 1px solid var(--line); }

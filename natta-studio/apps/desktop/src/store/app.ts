@@ -42,6 +42,7 @@ export type DialogName =
   | 'stamp'
   | 'diecut'
   | 'restore'
+  | 'library'
   | null;
 
 export type RightPanel = 'properties' | 'layers' | 'ai' | 'library' | 'job';

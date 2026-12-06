@@ -118,7 +118,7 @@ export function assetRoutes(ctx: AppContext): Router {
     upload.single('file'),
     ah(async (req: AuthedRequest, res) => {
       if (!req.file) throw new HttpError(400, 'ไม่พบไฟล์');
-      const body = z.object({ kind: z.enum(['logo', 'image', 'font', 'reference', 'icc']), name: z.string().max(200).optional() }).parse(req.body);
+      const body = z.object({ kind: z.enum(['logo', 'image', 'font', 'reference', 'icc', 'frame', 'background', 'outfit']), name: z.string().max(200).optional() }).parse(req.body);
       const name = body.name || Buffer.from(req.file.originalname, 'latin1').toString('utf8');
       const asset = await storeAsset(ctx, { data: req.file.buffer, kind: body.kind, name, ownerId: req.user!.id });
       res.status(201).json({ asset });

@@ -20,6 +20,7 @@ import { BatchDialog } from './dialogs/BatchDialog';
 import { StampDialog } from './dialogs/StampDialog';
 import { DieCutDialog } from './dialogs/DieCutDialog';
 import { RestoreDialog } from './dialogs/RestoreDialog';
+import { LibraryDialog } from './dialogs/LibraryDialog';
 import { NewDocumentDialog } from './dialogs/NewDocumentDialog';
 import { ExportDialog } from './dialogs/ExportDialog';
 import { TemplatesDialog } from './dialogs/TemplatesDialog';
@@ -262,6 +263,7 @@ export function App() {
       {s.dialog === 'stamp' && <StampDialog />}
       {s.dialog === 'diecut' && <DieCutDialog />}
       {s.dialog === 'restore' && <RestoreDialog />}
+      {s.dialog === 'library' && <LibraryDialog />}
       {s.busy && !s.progress && <div className="busy-overlay" />}
       <Toasts />
     </div>

@@ -14,7 +14,7 @@ export interface LoginResponse {
   user: PublicUser;
 }
 
-export type AssetKind = 'logo' | 'image' | 'font' | 'reference' | 'generated';
+export type AssetKind = 'logo' | 'image' | 'font' | 'reference' | 'generated' | 'frame' | 'background' | 'outfit';
 
 export interface AssetInfo {
   id: string;

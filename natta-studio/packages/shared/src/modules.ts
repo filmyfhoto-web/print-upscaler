@@ -16,7 +16,7 @@ export type ModuleAction =
   | { kind: 'newDocument' }
   | { kind: 'templates'; category?: string }
   | { kind: 'photoEdit'; panel?: 'properties' | 'ai' }
-  | { kind: 'openDialog'; dialog: 'projects' | 'settings' | 'users' | 'fonts' | 'idPhoto' | 'upscale' | 'vectorize' | 'imposition' | 'batch' | 'stamp' | 'restore' }
+  | { kind: 'openDialog'; dialog: 'projects' | 'settings' | 'users' | 'fonts' | 'idPhoto' | 'upscale' | 'vectorize' | 'imposition' | 'batch' | 'stamp' | 'restore' | 'library'; props?: Record<string, string> }
   | { kind: 'library' }
   | { kind: 'none' };
 
@@ -71,10 +71,10 @@ export const STUDIO_MODULES: StudioModule[] = [
   { id: 'batch', group: 'print', label: 'ประมวลผลหลายภาพ', icon: '⧉', status: 'ready', note: 'สูงสุด 50 ภาพต่อครั้ง: ปรับแสงอัตโนมัติ ลดนอยส์ ขยาย/ปรับชัดด้วย AI ในเครื่อง ตัดฉากหลัง ย่อขนาด แปลง PNG/JPG ฝัง DPI → บันทึกลงโฟลเดอร์ (เดสก์ท็อป) หรือดาวน์โหลด ZIP (เว็บ) — ทำทีละภาพ (ไม่มีคิวเบื้องหลัง ต้องเปิดหน้าต่างไว้), AI ขยายได้กับภาพไม่เกิน 4 ล้านพิกเซล', action: { kind: 'openDialog', dialog: 'batch' } },
 
   // ----- ASSET LIBRARY -----
-  { id: 'lib-outfit', group: 'assets', label: 'คลังชุด', icon: '👕', status: 'planned', phase: 2, note: 'คลังภาพชุดสำหรับเปลี่ยนชุด', action: none },
-  { id: 'lib-bg', group: 'assets', label: 'คลังฉากหลัง', icon: '🏞', status: 'planned', phase: 2, note: 'คลังฉากหลังสำหรับรูปติดบัตร/ภาพหน้าศพ', action: none },
+  { id: 'lib-outfit', group: 'assets', label: 'คลังชุด', icon: '👕', status: 'partial', note: 'เก็บภาพชุดของร้านไว้ในคลังกลาง (PNG พื้นโปร่งใส) แล้ววางลงงานเป็นเลเยอร์ได้ — ยังไม่มีระบบเปลี่ยนชุดอัตโนมัติด้วย AI (ต้องมี Image Provider)', action: { kind: 'openDialog', dialog: 'library', props: { tab: 'outfit' } } },
+  { id: 'lib-bg', group: 'assets', label: 'คลังฉากหลัง', icon: '🏞', status: 'ready', note: 'ฉากหลังสำเร็จรูป 14 แบบ (สีเรียบ/ไล่เฉดสตูดิโอ รูปติดบัตร ไว้อาลัย รับปริญญา) เป็นสีจริงไม่แตก + ภาพฉากหลังของร้าน (อัปโหลดเข้าคลังกลาง) ตั้งเป็นพื้นหลังเต็มงานในคลิกเดียว', action: { kind: 'openDialog', dialog: 'library', props: { tab: 'background' } } },
   { id: 'lib-template', group: 'assets', label: 'คลังแม่แบบ', icon: '▤', status: 'ready', note: 'เทมเพลต 11 หมวด + บันทึกเทมเพลตเอง', action: { kind: 'templates' } },
-  { id: 'lib-frame', group: 'assets', label: 'คลังกรอบรูป', icon: '▢', status: 'planned', phase: 2, note: 'กรอบรูปสำหรับภาพหน้าศพ/รับปริญญา', action: none },
+  { id: 'lib-frame', group: 'assets', label: 'คลังกรอบรูป', icon: '▢', status: 'ready', note: 'กรอบสำเร็จรูป 8 แบบ (ทองคลาสสิก ไม้ โพลารอยด์ ไว้อาลัยริบบิ้นดำ รับปริญญากรมท่า-ทอง ฯลฯ) เป็นรูปทรงเวกเตอร์ปรับตามขนาดงาน แก้สีได้ + กรอบ PNG ของร้าน (อัปโหลดเข้าคลังกลาง) วางเต็มงาน', action: { kind: 'openDialog', dialog: 'library', props: { tab: 'frame' } } },
   { id: 'lib-font', group: 'assets', label: 'คลังฟอนต์', icon: 'ก', status: 'ready', note: 'ฟอนต์ไทย 10 ตระกูล + อัปโหลดฟอนต์ของร้าน', action: { kind: 'library' } },
   { id: 'lib-prompt', group: 'assets', label: 'คลังพร้อมท์ AI', icon: '💬', status: 'planned', phase: 4, note: 'พร้อมท์ภาษาไทยสำเร็จรูป ใช้กับ GPT Assisted Mode', action: none },
 

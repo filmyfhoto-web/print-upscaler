@@ -85,6 +85,7 @@ export function TopToolbar() {
               { label: 'จัดหน้าพิมพ์ (หลายชิ้นต่อแผ่น)…', action: () => s.openDialog('imposition') },
               { label: 'ประมวลผลหลายภาพ…', action: () => s.openDialog('batch') },
               { label: 'สร้างตรายาง…', action: () => s.openDialog('stamp') },
+              { label: 'คลังกรอบรูป / ฉากหลัง…', action: () => s.openDialog('library') },
             ]}
           />
           <Menu

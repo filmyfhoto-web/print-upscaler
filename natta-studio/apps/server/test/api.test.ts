@@ -169,6 +169,17 @@ describe('assets (upload validation)', () => {
     expect((await request(app).get(`/api/assets/${photoId}/thumb`).set('Authorization', `Bearer ${empToken}`)).status).toBe(200);
   });
 
+  it('stores shop frames / backgrounds / outfits in their own library (migration 002)', async () => {
+    for (const kind of ['frame', 'background', 'outfit']) {
+      const r = await request(app).post('/api/assets').set('Authorization', `Bearer ${empToken}`).field('kind', kind).attach('file', await png(300, 200), `${kind}.png`);
+      expect(r.status, kind).toBe(201);
+      const list = await request(app).get(`/api/assets?kind=${kind}`).set('Authorization', `Bearer ${empToken}`);
+      expect(list.body.assets.map((a: { kind: string }) => a.kind)).toEqual([kind]);
+    }
+    const bad = await request(app).post('/api/assets').set('Authorization', `Bearer ${empToken}`).field('kind', 'virus').attach('file', await png(10, 10), 'x.png');
+    expect(bad.status).toBe(400);
+  });
+
   it('accepts safe SVG logo, rejects scripts and executables disguised as images', async () => {
     const ok = await request(app).post('/api/assets').set('Authorization', `Bearer ${empToken}`).field('kind', 'logo').attach('file', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><rect width="200" height="100" fill="#102A43"/></svg>'), 'logo.svg');
     expect(ok.status).toBe(201);
