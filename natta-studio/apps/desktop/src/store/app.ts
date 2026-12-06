@@ -43,6 +43,7 @@ export type DialogName =
   | 'diecut'
   | 'restore'
   | 'library'
+  | 'imageHub'
   | null;
 
 export type RightPanel = 'properties' | 'layers' | 'ai' | 'library' | 'job';

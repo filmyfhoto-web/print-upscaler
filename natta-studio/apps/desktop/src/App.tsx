@@ -20,6 +20,8 @@ import { BatchDialog } from './dialogs/BatchDialog';
 import { StampDialog } from './dialogs/StampDialog';
 import { DieCutDialog } from './dialogs/DieCutDialog';
 import { RestoreDialog } from './dialogs/RestoreDialog';
+import { ImageHubDialog } from './dialogs/ImageHubDialog';
+import { assets } from './lib/assets';
 import { LibraryDialog } from './dialogs/LibraryDialog';
 import { NewDocumentDialog } from './dialogs/NewDocumentDialog';
 import { ExportDialog } from './dialogs/ExportDialog';
@@ -43,6 +45,44 @@ function Toasts() {
         </div>
       ))}
     </div>
+  );
+}
+
+/** หน้าแรก: ลากภาพมาวาง → เปิด "ทำอะไรกับภาพนี้" พร้อมภาพนั้น */
+function HubDrop() {
+  const [over, setOver] = useState(false);
+  const open = async (f?: File) => {
+    if (!f) return useApp.getState().openDialog('imageHub');
+    if (!/^image\/(png|jpeg|webp)$/.test(f.type)) return reportError(new Error('รองรับเฉพาะไฟล์ JPG, PNG, WebP'));
+    if (f.size > 20 * 1024 * 1024) return reportError(new Error('ไฟล์ใหญ่เกิน 20 MB'));
+    try {
+      const a = await assets.addLocal(f, f.name);
+      useApp.getState().openDialog('imageHub', { assetId: a.id });
+    } catch (e) {
+      reportError(e, 'เปิดรูปไม่สำเร็จ');
+    }
+  };
+  return (
+    <button
+      className={`hub-banner${over ? ' over' : ''}`}
+      onClick={() => void open()}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        void open(e.dataTransfer.files[0]);
+      }}
+    >
+      <span className="hub-up small">⇪</span>
+      <span>
+        <b>เริ่มจากภาพ — ลากภาพมาวางที่นี่ หรือคลิกเลือกไฟล์</b>
+        <span className="muted small">ขยายงานป้าย/ภาพถ่าย · รีทัชภาพเก่า · แก้ข้อความในภาพ · ตัดฉากหลัง · แปลงเวกเตอร์ · รูปติดบัตร · สติกเกอร์ไดคัท</span>
+      </span>
+    </button>
   );
 }
 
@@ -85,6 +125,7 @@ function Welcome() {
               <span>☁</span>งานบนเซิร์ฟเวอร์
             </button>
           </div>
+          <HubDrop />
           {recovery.length > 0 && (
             <div className="recovery">
               <h3>งานที่ยังไม่ได้บันทึก (กู้คืนได้)</h3>
@@ -166,6 +207,11 @@ export function App() {
         saveTemplate: () => useApp.getState().openDialog('saveTemplate'),
         export: () => cmd.exportDialog(),
         templates: () => useApp.getState().openDialog('templates'),
+        imageHub: () => useApp.getState().openDialog('imageHub'),
+        imposition: () => useApp.getState().openDialog('imposition'),
+        batch: () => useApp.getState().openDialog('batch'),
+        stamp: () => useApp.getState().openDialog('stamp'),
+        library: () => useApp.getState().openDialog('library'),
         projects: () =>
           useApp.getState().openDialog(api.loggedIn ? 'projects' : 'login', {
             then: 'projects',
@@ -263,6 +309,7 @@ export function App() {
       {s.dialog === 'stamp' && <StampDialog />}
       {s.dialog === 'diecut' && <DieCutDialog />}
       {s.dialog === 'restore' && <RestoreDialog />}
+      {s.dialog === 'imageHub' && <ImageHubDialog />}
       {s.dialog === 'library' && <LibraryDialog />}
       {s.busy && !s.progress && <div className="busy-overlay" />}
       <Toasts />

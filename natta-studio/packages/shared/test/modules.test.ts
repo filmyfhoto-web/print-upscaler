@@ -27,6 +27,13 @@ describe('studio modules (V4 menu)', () => {
     for (const m of STUDIO_MODULES) if (m.action.kind === 'templates' && m.action.category) expect(cats.has(m.action.category)).toBe(true);
   });
 
+  it('the "start from an image" hub and prompt library open real UI', () => {
+    const hub = STUDIO_MODULES.find((m) => m.id === 'image-hub');
+    expect(hub?.status).toBe('ready');
+    expect(hub?.action).toEqual({ kind: 'openDialog', dialog: 'imageHub' });
+    expect(STUDIO_MODULES.find((m) => m.id === 'lib-prompt')?.action).toEqual({ kind: 'aiPanel' });
+  });
+
   it('feature flags disable modules and ignore unknown ids', () => {
     expect(parseModuleList(' sticker, nope ,batch,')).toEqual(['sticker', 'batch']);
     expect(parseModuleList(undefined)).toEqual([]);

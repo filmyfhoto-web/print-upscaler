@@ -1,7 +1,7 @@
 import { createEmptyDocument, newId, type DesignDocument } from '@natta/shared';
 import { useApp, activeTab, activeEditor, reportError, runBusy } from './store/app';
 import { saveLocal, saveCloud, openLocal } from './lib/project';
-import { assets } from './lib/assets';
+import { assets, type StoredAsset } from './lib/assets';
 import { api } from './lib/api';
 import { pickFile } from './lib/platform';
 
@@ -132,38 +132,48 @@ export async function openPhotoForEditing(panel: 'properties' | 'ai' = 'properti
   if (!f) return;
   await runBusy('กำลังเปิดรูป…', async () => {
     const a = await assets.addLocal(f, f.name);
-    const dpi = 300;
-    const W = Math.round((a.width / dpi) * 25.4 * 10) / 10;
-    const H = Math.round((a.height / dpi) * 25.4 * 10) / 10;
-    const doc = createEmptyDocument(f.name.replace(/\.[^.]+$/, '') || 'แต่งภาพ', W, H, dpi, 0);
-    const layerId = newId('img');
-    doc.layers.push({
-      id: layerId,
-      name: f.name,
-      role: 'photo',
-      type: 'image',
-      src: `asset:${a.id}`,
-      naturalWidth: a.width,
-      naturalHeight: a.height,
-      crop: null,
-      x: 0,
-      y: 0,
-      width: W,
-      height: H,
-      rotation: 0,
-      opacity: 1,
-      locked: false,
-      visible: true,
-      flipX: false,
-      flipY: false,
-      shadow: null,
-      // รูปบุคคล: ค่าเริ่มต้นรักษาภาพต้นฉบับ (ปิด AI แก้เนื้อภาพ) — ผู้ใช้ปลดได้เองในแถบคุณสมบัติ
-      preserveOriginal: true,
-      cornerRadius: 0,
-      mask: 'none',
-    });
-    const tab = useApp.getState().openTab(doc);
-    tab.controller.pendingSelect = [layerId];
-    useApp.getState().setRightPanel(panel);
+    openAssetForEditing(a, f.name, { panel });
   });
+}
+
+/** เปิดภาพเป็นงานใหม่ขนาดเท่าภาพจริงที่ 300 DPI แล้วเลือกภาพนั้นไว้ — คืน id ของเลเยอร์ภาพ */
+export function openAssetForEditing(
+  a: StoredAsset,
+  name: string,
+  opt: { panel?: 'properties' | 'ai'; preserveOriginal?: boolean; role?: 'photo' | 'graphic' } = {},
+): string {
+  const dpi = 300;
+  const W = Math.round((a.width / dpi) * 25.4 * 10) / 10;
+  const H = Math.round((a.height / dpi) * 25.4 * 10) / 10;
+  const doc = createEmptyDocument(name.replace(/\.[^.]+$/, '') || 'แต่งภาพ', W, H, dpi, 0);
+  const layerId = newId('img');
+  doc.layers.push({
+    id: layerId,
+    name,
+    role: opt.role ?? 'photo',
+    type: 'image',
+    src: `asset:${a.id}`,
+    naturalWidth: a.width,
+    naturalHeight: a.height,
+    crop: null,
+    x: 0,
+    y: 0,
+    width: W,
+    height: H,
+    rotation: 0,
+    opacity: 1,
+    locked: false,
+    visible: true,
+    flipX: false,
+    flipY: false,
+    shadow: null,
+    // รูปบุคคล: ค่าเริ่มต้นรักษาภาพต้นฉบับ (ปิด AI แก้เนื้อภาพ) — ผู้ใช้ปลดได้เองในแถบคุณสมบัติ
+    preserveOriginal: opt.preserveOriginal ?? true,
+    cornerRadius: 0,
+    mask: 'none',
+  });
+  const tab = useApp.getState().openTab(doc);
+  tab.controller.pendingSelect = [layerId];
+  useApp.getState().setRightPanel(opt.panel ?? 'properties');
+  return layerId;
 }

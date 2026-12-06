@@ -414,3 +414,56 @@ tr.inactive td { opacity: 0.5; }
 /* คลังพร้อมท์ AI */
 .prompt-picker { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
 .prompt-picker select { flex: 1; min-width: 0; }
+
+/* ทำอะไรกับภาพนี้ (เริ่มจากภาพ) */
+.hub { display: grid; grid-template-columns: minmax(360px, 1fr) minmax(420px, 1.15fr); gap: 18px; min-height: 520px; }
+.hub-drop { position: relative; display: flex; flex-direction: column; gap: 10px; border: 2px dashed #b6c7d8; border-radius: 14px; background: var(--white); padding: 14px; transition: border-color .15s, background .15s, box-shadow .15s; }
+.hub-drop.over { border-color: var(--blue); background: var(--blue-soft); box-shadow: 0 0 0 5px rgba(63, 130, 196, .15); }
+.hub-drop.has { border-style: solid; border-color: var(--line); }
+.hub-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; border: 0; background: none; cursor: pointer; text-align: center; padding: 20px; }
+.hub-empty b { font-size: 17px; color: var(--navy); }
+.hub-up { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; color: var(--blue); background: var(--blue-soft); font-size: 26px; }
+.hub-up.small { width: 46px; height: 46px; font-size: 20px; flex-shrink: 0; }
+.hub-preview { flex: 1; min-height: 300px; display: grid; place-items: center; border-radius: 10px; background: #eef2f6; overflow: hidden; }
+.hub-preview img { max-width: 100%; max-height: 420px; object-fit: contain; display: block; }
+.hub-preview.checker { background: repeating-conic-gradient(#dfe5eb 0% 25%, #fff 0% 50%) 0 0 / 18px 18px; }
+.hub-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hub-meta b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hub-busy { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; background: rgba(250, 249, 246, .88); border-radius: 12px; font-weight: 600; color: var(--navy); }
+.hub-side { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--white); padding: 16px; }
+.hub-side h3 { font-size: 18px; color: var(--navy); }
+.hub-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.hub-card { display: flex; gap: 12px; align-items: flex-start; text-align: left; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--ivory); cursor: pointer; transition: border-color .12s, box-shadow .12s, transform .12s; }
+.hub-card:hover:not(:disabled) { border-color: var(--blue); box-shadow: 0 6px 18px -10px rgba(16, 42, 67, .45); transform: translateY(-1px); }
+.hub-card.on { border-color: var(--blue); background: var(--blue-soft); box-shadow: 0 0 0 1px var(--blue) inset; }
+.hub-card:disabled { opacity: .55; cursor: default; }
+.hub-ico { width: 42px; height: 42px; flex-shrink: 0; border-radius: 10px; display: grid; place-items: center; background: var(--white); color: var(--navy-3); border: 1px solid var(--line); }
+.hub-card.on .hub-ico { background: var(--blue); color: var(--white); border-color: var(--blue); }
+.hub-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.hub-txt b { font-size: 14px; color: var(--navy); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.hub-txt > span { font-size: 12px; color: var(--muted); line-height: 1.45; }
+.hub-tag { font-size: 10.5px; font-weight: 600; color: var(--white); background: var(--blue); border-radius: 999px; padding: 1px 7px; }
+.hub-banner { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 14px; padding: 12px 14px; border: 2px dashed #b6c7d8; border-radius: 12px; background: var(--white); cursor: pointer; text-align: left; }
+.hub-banner > span:last-child { display: flex; flex-direction: column; gap: 2px; }
+.hub-banner b { color: var(--navy); }
+.hub-banner:hover, .hub-banner.over { border-color: var(--blue); background: var(--blue-soft); }
+.hub-cards > .hub-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+/* ปุ่มเลือกแบบเม็ดยาใหญ่ (หน้าขยายภาพ) */
+.seg.pills { display: flex; width: 100%; gap: 4px; padding: 4px; border-radius: 12px; background: #eef2f6; border: 1px solid var(--line); overflow: visible; }
+.seg.pills button { flex: 1 1 auto; border: 0; border-radius: 9px; background: transparent; padding: 9px 12px; font-size: 14px; font-weight: 600; color: var(--navy-3); white-space: nowrap; }
+.seg.pills button:hover:not(.on) { background: rgba(255, 255, 255, .7); }
+.seg.pills button.on { background: var(--blue); color: #fff; box-shadow: 0 6px 16px -8px rgba(63, 130, 196, .9); }
+.upscale .sign-size input[type='number'] { height: 40px; font-size: 15px; }
+.upscale .sign-size select { height: 40px; }
+.upscale .dpi-cards button { padding: 11px 13px; border-radius: 10px; }
+.upscale .dpi-cards button b { font-size: 15px; }
+.next-step { display: flex; flex-direction: column; gap: 6px; padding: 12px 0 4px; border-top: 1px solid var(--line); margin-top: 6px; }
+.next-step .row b { font-size: 14px; }
+.next-step p { margin: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--line); background: var(--white); border-radius: 999px; padding: 6px 13px; cursor: pointer; font-size: 13px; }
+.chip:hover { border-color: var(--blue); }
+.chip.on { border-color: var(--blue); background: var(--blue-soft); color: var(--blue-2); font-weight: 600; }
+.attach { align-self: flex-start; border: 1px dashed #9fb3c8; border-radius: 10px; background: var(--ivory); padding: 8px 14px; cursor: pointer; color: var(--navy-3); }
+.attach:hover { border-color: var(--blue); color: var(--blue-2); }

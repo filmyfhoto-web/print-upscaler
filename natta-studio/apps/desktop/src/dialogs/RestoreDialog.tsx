@@ -49,6 +49,19 @@ export function RestoreDialog() {
       alive = false;
     };
   }, [layer?.src]);
+  // เปิดจาก "ทำอะไรกับภาพนี้"
+  const initAsset = useApp((s) => s.dialogProps.assetId as string | undefined);
+  useEffect(() => {
+    if (!initAsset || layer) return;
+    let alive = true;
+    void assets
+      .load(initAsset)
+      .then((a) => alive && setPhoto(a))
+      .catch((e) => reportError(e, 'เปิดรูปไม่สำเร็จ'));
+    return () => {
+      alive = false;
+    };
+  }, [initAsset, layer]);
 
   const useFile = async (f: File | Blob | undefined, name = 'ภาพเก่า') => {
     if (!f) return;

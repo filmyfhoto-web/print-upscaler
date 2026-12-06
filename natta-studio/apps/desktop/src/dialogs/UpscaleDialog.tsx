@@ -43,6 +43,15 @@ const SIGN_MODES: { id: SignMode; label: string; hint: string }[] = [
   { id: 'sharpen', label: 'ปรับชัด', hint: 'ไม่เปลี่ยนขนาด — AI ลบรอยแตก JPEG/ขอบเบลอ สำหรับภาพที่ละเอียดพอแล้วแต่ไม่คม' },
 ];
 
+type NextStep = 'none' | 'text' | 'logo' | 'color' | 'clean' | 'diecut';
+const NEXT_STEPS: { id: Exclude<NextStep, 'none'>; label: string; hint: string }[] = [
+  { id: 'text', label: 'แก้ข้อความ/เบอร์โทร', hint: 'เปิด "แทนข้อความในภาพ" — อ่านข้อความเดิม แก้แล้ววางเป็นตัวอักษรจริง คมทุกขนาด (ไม่ใช้ AI วาดตัวหนังสือ)' },
+  { id: 'logo', label: 'เปลี่ยนโลโก้', hint: 'แนบไฟล์โลโก้ใหม่ ระบบวางเป็นเลเยอร์แยกให้ลากไปทับตำแหน่งเดิม' },
+  { id: 'color', label: 'แก้สี/แสง', hint: 'เปิดงานพร้อมเลือกภาพ ปรับความสว่าง คอนทราสต์ ความอิ่มสี ได้ทันที (แก้กลับได้)' },
+  { id: 'clean', label: 'ลบสิ่งรบกวน (AI)', hint: 'ระบายจุดที่จะลบ ให้ AI เติมพื้นหลัง — ต้องตั้งค่า Image Provider ที่เซิร์ฟเวอร์ มีค่าใช้จ่ายต่อครั้ง และใช้ไม่ได้กับภาพที่ตั้ง "รักษาภาพบุคคลต้นฉบับ"' },
+  { id: 'diecut', label: 'ทำเส้นไดคัท', hint: 'เปิด "สร้างเส้นไดคัทสติกเกอร์" ต่อทันที' },
+];
+
 const LS_KEY = 'natta.upscale';
 type Kind = 'photo' | 'sign';
 interface Saved {
@@ -119,6 +128,9 @@ export function UpscaleDialog() {
   const outRef = useRef<HTMLImageElement | null>(null);
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const [, setLoaded] = useState(0);
+  /** หลังสร้างงานพิมพ์: เปิดเครื่องมือแก้ต่อให้ทันที (ทุกอย่างเป็นเครื่องมือจริงในโปรแกรม) */
+  const [next, setNext] = useState<NextStep>('none');
+  const [logo, setLogo] = useState<File | null>(null);
 
   const sign = cfg.kind === 'sign';
   const tooBigForAi = !!photo && photo.width * photo.height > AI_MAX_MP * 1e6;
@@ -178,16 +190,33 @@ export function UpscaleDialog() {
     if (f.size > MAX_FILE_MB * 1024 * 1024) return reportError(new Error(`ไฟล์ใหญ่เกิน ${MAX_FILE_MB} MB`));
     try {
       const ext = f.type === 'image/jpeg' ? 'jpg' : f.type.split('/')[1];
-      const a = await assets.addLocal(f, f instanceof File && f.name ? f.name : `${name}.${ext}`);
-      setPhoto(a);
-      setResult(null);
-      outRef.current = null;
-      imgRef.current = null;
-      loadImg(a.url, imgRef);
+      useAsset(await assets.addLocal(f, f instanceof File && f.name ? f.name : `${name}.${ext}`));
     } catch (e) {
       reportError(e, 'เปิดรูปไม่สำเร็จ');
     }
   };
+  function useAsset(a: StoredAsset) {
+    setPhoto(a);
+    setResult(null);
+    outRef.current = null;
+    imgRef.current = null;
+    loadImg(a.url, imgRef);
+  }
+  // เปิดจาก "ทำอะไรกับภาพนี้": ภาพและประเภทงานส่งมาให้แล้ว
+  const initial = useApp((s) => s.dialogProps as { assetId?: string; kind?: Kind });
+  useEffect(() => {
+    if (initial.kind) set({ kind: initial.kind });
+    if (!initial.assetId) return;
+    let alive = true;
+    void assets
+      .load(initial.assetId)
+      .then((a) => alive && useAsset(a))
+      .catch((e) => reportError(e, 'เปิดรูปไม่สำเร็จ'));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const choose = async () => {
     const [f] = await pickFile('image/png,image/jpeg,image/webp');
     await useFile(f);
@@ -341,8 +370,24 @@ export function UpscaleDialog() {
           preserveOriginal: preserve,
         });
       }
-      openTab(doc);
+      const tab = openTab(doc);
+      const imgId = doc.layers.find((l) => l.type === 'image')?.id;
+      if (imgId) tab.controller.pendingSelect = [imgId];
       close();
+      if (next === 'text' && imgId) useApp.getState().openDialog('textReplace', { layerId: imgId });
+      else if (next === 'diecut' && imgId) useApp.getState().openDialog('diecut', { layerId: imgId });
+      else if (next === 'logo' && logo) {
+        const f = logo;
+        // รอให้แท็บใหม่พร้อมก่อนวางโลโก้
+        setTimeout(() => {
+          void assets
+            .addLocal(f, f.name)
+            .then((a) => tab.controller.addImage(a, 'logo'))
+            .then(() => useApp.getState().toast('info', 'วางโลโก้ใหม่แล้ว — ลากไปวางทับตำแหน่งโลโก้เดิม (ถ้าต้องลบโลโก้เดิม ใช้ "แทนข้อความในภาพ" แบบทับด้วยกล่องสีพื้น หรือ AI แก้บางส่วน)'))
+            .catch((e) => reportError(e, 'วางโลโก้ไม่สำเร็จ'));
+        }, 300);
+      } else if (next === 'clean') useApp.getState().toast('info', 'เลือกภาพไว้แล้ว — ใช้หัวข้อ "AI แก้ไขภาพ" ในแถบคุณสมบัติ ระบายจุดที่จะลบ (ต้องตั้งค่า Image Provider ที่เซิร์ฟเวอร์ · มีค่าใช้จ่าย)');
+      else if (next === 'color') useApp.getState().toast('info', 'เลือกภาพไว้แล้ว — ปรับในหัวข้อ "ปรับแสงและสี" ในแถบคุณสมบัติ (แก้กลับได้)');
     } catch (e) {
       reportError(e);
     }
@@ -432,7 +477,7 @@ export function UpscaleDialog() {
 
         <div className="idphoto-side">
           <Field label="ประเภทงาน">
-            <div className="seg">
+            <div className="seg pills">
               <button className={!sign ? 'on' : ''} onClick={() => set({ kind: 'photo' })}>
                 รูปถ่าย
               </button>
@@ -444,7 +489,7 @@ export function UpscaleDialog() {
           {sign ? (
             <>
               <Field label="ขยายแบบไหน" hint={SIGN_MODES.find((m) => m.id === cfg.signMode)?.hint}>
-                <div className="seg wrap">
+                <div className="seg pills">
                   {SIGN_MODES.map((m) => (
                     <button key={m.id} className={cfg.signMode === m.id ? 'on' : ''} onClick={() => set({ signMode: m.id })}>
                       {m.label}
@@ -594,6 +639,34 @@ export function UpscaleDialog() {
             </>
           )}
 
+          <div className="next-step">
+            <div className="row">
+              <b>สั่งแก้ภาพต่อ</b>
+              <span className="muted small">(ไม่เลือกก็ได้)</span>
+            </div>
+            <p className="muted small">ภาพแตก เบลอ รอย JPEG ระบบแก้ให้ตอนขยายอยู่แล้ว — ถ้าต้องแก้อย่างอื่น เลือกไว้ แล้วหลังกด "สร้างงานพิมพ์" ระบบเปิดเครื่องมือนั้นให้ทันที</p>
+            <div className="chips">
+              {NEXT_STEPS.map((n) => (
+                <button key={n.id} className={`chip${next === n.id ? ' on' : ''}`} title={n.hint} onClick={() => setNext(next === n.id ? 'none' : n.id)}>
+                  {n.label}
+                </button>
+              ))}
+            </div>
+            {next !== 'none' && <p className="muted small">{NEXT_STEPS.find((n) => n.id === next)?.hint}</p>}
+            {next === 'logo' && (
+              <button
+                className="attach"
+                onClick={() =>
+                  void pickFile('image/png,image/jpeg,image/webp,image/svg+xml').then(([f]) => {
+                    if (f) setLogo(f);
+                  })
+                }
+              >
+                {logo ? `โลโก้ใหม่: ${logo.name} (คลิกเพื่อเปลี่ยน)` : '＋ แนบโลโก้ใหม่ (PNG พื้นโปร่งใส หรือ SVG)'}
+              </button>
+            )}
+          </div>
+
           {photo && out && (
             <div className="upscale-plan">
               <div>
@@ -628,7 +701,7 @@ export function UpscaleDialog() {
 
           {!signSharpen && (
           <Field label="วิธีขยาย">
-            <div className="seg">
+            <div className="seg pills">
               <button className={method === 'ai' ? 'on' : ''} disabled={tooBigForAi} onClick={() => set({ method: 'ai' })}>
                 AI (แนะนำ)
               </button>

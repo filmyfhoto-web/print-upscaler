@@ -100,20 +100,32 @@ export function IdPhotoDialog() {
     const [f] = await pickFile('image/png,image/jpeg,image/webp');
     if (!f) return;
     try {
-      const a = await assets.addLocal(f, f.name);
-      setPhoto(a);
-      setCut(null);
-      cutImgRef.current = null;
-      const c = defaultIdCrop(a.width, a.height, aspect);
-      setCenter({ x: c.x + c.width / 2, y: c.y + c.height / 2 });
-      setScale(1);
-      setAutoPos(true);
-      setAutoNote(null);
-      loadImg(a.url, imgRef);
+      useAsset(await assets.addLocal(f, f.name));
     } catch (e) {
       reportError(e);
     }
   };
+  function useAsset(a: StoredAsset) {
+    setPhoto(a);
+    setCut(null);
+    cutImgRef.current = null;
+    const c = defaultIdCrop(a.width, a.height, aspect);
+    setCenter({ x: c.x + c.width / 2, y: c.y + c.height / 2 });
+    setScale(1);
+    setAutoPos(true);
+    setAutoNote(null);
+    loadImg(a.url, imgRef);
+  }
+  // เปิดจาก "ทำอะไรกับภาพนี้"
+  const initAsset = useApp((s) => s.dialogProps.assetId as string | undefined);
+  useEffect(() => {
+    if (!initAsset) return;
+    void assets
+      .load(initAsset)
+      .then(useAsset)
+      .catch((e) => reportError(e, 'เปิดรูปไม่สำเร็จ'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ค่าปัจจุบันสำหรับ callback ที่เรียกทีหลัง (เช่น ตอนโหลดภาพเสร็จ)
   const live = useRef({ photo, aspect });

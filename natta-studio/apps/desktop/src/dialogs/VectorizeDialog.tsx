@@ -62,6 +62,19 @@ export function VectorizeDialog() {
       alive = false;
     };
   }, [layer?.src]);
+  // เปิดจาก "ทำอะไรกับภาพนี้"
+  const initAsset = useApp((s) => s.dialogProps.assetId as string | undefined);
+  useEffect(() => {
+    if (!initAsset || layer) return;
+    let alive = true;
+    void assets
+      .load(initAsset)
+      .then((a) => alive && setPhoto(a))
+      .catch((e) => reportError(e, 'เปิดรูปไม่สำเร็จ'));
+    return () => {
+      alive = false;
+    };
+  }, [initAsset, layer]);
   useEffect(() => () => void (result && URL.revokeObjectURL(result.url)), [result]);
 
   const key = photo ? `${photo.id}|${cfg.colors}|${cfg.detail}|${cfg.removeBackground}|${cfg.aiPrep}` : '';
