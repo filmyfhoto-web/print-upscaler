@@ -1,4 +1,5 @@
 import sharp from 'sharp';
+import { removeBackgroundAi } from './matting';
 
 /**
  * การปรับแต่งภาพแบบไม่ใช้ Generative AI
@@ -13,6 +14,8 @@ export type ImageOp =
   | { op: 'autoLevels' }
   | { op: 'upscale'; factor: number }
   | { op: 'removeBackgroundColor'; tolerance?: number; feather?: number }
+  /** ตัดคนออกจากฉากด้วยโมเดล MODNet ในเครื่อง (ไม่สร้างพิกเซลใหม่) */
+  | { op: 'removeBackgroundAi' }
   | { op: 'extendCanvas'; top: number; right: number; bottom: number; left: number; mode: 'mirror' | 'edge' | 'blur' | 'color'; color?: string };
 
 export const MAX_OUTPUT_PIXELS = 400_000_000;
@@ -66,6 +69,8 @@ async function applyOne(buf: Buffer, op: ImageOp): Promise<Buffer> {
         .png()
         .toBuffer();
     }
+    case 'removeBackgroundAi':
+      return removeBackgroundAi(buf);
     case 'removeBackgroundColor':
       return removeBackgroundByEdgeFlood(buf, op.tolerance ?? 32, op.feather ?? 1.2);
     case 'extendCanvas': {

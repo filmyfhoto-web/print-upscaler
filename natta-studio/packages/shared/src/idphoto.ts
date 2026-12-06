@@ -218,3 +218,72 @@ export function buildIdPhotoSheet(input: IdPhotoSheetInput): { doc: DesignDocume
   doc.layers = layers;
   return { doc: parseDocument(doc), layout };
 }
+
+/**
+ * จัดกรอบครอปอัตโนมัติจาก alpha mask ของคน (จากโมเดลตัดฉาก)
+ * - หาแนวยอดศีรษะ และกึ่งกลางศีรษะ
+ * - ประมาณความกว้างศีรษะที่ระดับตา (จุดแรกที่ระยะจากยอดศีรษะ ≥ 0.6 × ความกว้าง)
+ * - ความสูงศีรษะ (ยอดศีรษะ–คาง) ≈ 1.35 × ความกว้าง ให้กินพื้นที่ headRatio ของความสูงรูป และเว้นด้านบน topRatio
+ * เป็นการประมาณจากรูปร่าง ไม่ใช่การตรวจจับใบหน้า — ผู้ใช้ปรับต่อได้เสมอ
+ * คืน null ถ้าหาคนในภาพไม่เจอ
+ */
+export function autoIdCrop(
+  mask: ArrayLike<number>,
+  maskWidth: number,
+  maskHeight: number,
+  naturalWidth: number,
+  naturalHeight: number,
+  aspect: number,
+  opts: { headRatio?: number; topRatio?: number } = {},
+): CropRect | null {
+  const headRatio = opts.headRatio ?? 0.7;
+  const topRatio = opts.topRatio ?? 0.1;
+  const minRun = Math.max(2, Math.round(maskWidth * 0.01));
+  const rowInfo = (y: number) => {
+    let n = 0;
+    let sx = 0;
+    let left = -1;
+    let right = -1;
+    for (let x = 0; x < maskWidth; x++) {
+      if (mask[y * maskWidth + x]! >= 128) {
+        n++;
+        sx += x;
+        if (left < 0) left = x;
+        right = x;
+      }
+    }
+    return { n, cx: n ? sx / n : 0, width: n ? right - left + 1 : 0 };
+  };
+  let crown = -1;
+  for (let y = 0; y < maskHeight; y++) {
+    if (rowInfo(y).n >= minRun) {
+      crown = y;
+      break;
+    }
+  }
+  if (crown < 0) return null;
+  let headW = 0;
+  let cxSum = 0;
+  let cxN = 0;
+  for (let y = crown; y < maskHeight; y++) {
+    const r = rowInfo(y);
+    if (r.n) {
+      cxSum += r.cx;
+      cxN++;
+    }
+    if (y - crown >= 0.6 * r.width && r.width > 0) {
+      headW = r.width;
+      break;
+    }
+  }
+  if (!headW || !cxN) return null;
+  const sx = naturalWidth / maskWidth;
+  const sy = naturalHeight / maskHeight;
+  const headH = 1.35 * headW * sx; // ความสูงศีรษะเป็นพิกเซลภาพจริง (ประมาณจากความกว้าง)
+  const cropH = headH / headRatio;
+  const max = defaultIdCrop(naturalWidth, naturalHeight, aspect);
+  const scale = cropH / max.height;
+  const centerX = (cxSum / cxN) * sx;
+  const top = crown * sy - topRatio * Math.min(cropH, max.height);
+  return fitIdCrop(naturalWidth, naturalHeight, aspect, centerX, top + Math.min(cropH, max.height) / 2, scale);
+}

@@ -3,6 +3,7 @@ import {
   ID_PHOTO_BACKGROUNDS,
   ID_PHOTO_PAPERS,
   ID_PHOTO_SIZES,
+  autoIdCrop,
   buildIdPhotoSheet,
   computeSheetLayout,
   defaultIdCrop,
@@ -29,8 +30,22 @@ interface Saved {
   gapMm: number;
   marginMm: number;
   cutMarks: CutMarks;
+  /** ai = ตัดคนด้วยโมเดล MODNet (แนะนำ), color = ตัดพื้นสีเรียบ */
+  cutMethod: 'ai' | 'color';
 }
-const DEFAULTS: Saved = { sizeId: '1in', wMm: 25, hMm: 30, paperId: '4x6', bgId: 'original', customColor: '#3F7FC4', count: 0, gapMm: 2, marginMm: 4, cutMarks: 'ticks' };
+const DEFAULTS: Saved = {
+  sizeId: '1in',
+  wMm: 25,
+  hMm: 30,
+  paperId: '4x6',
+  bgId: 'original',
+  customColor: '#3F7FC4',
+  count: 0,
+  gapMm: 2,
+  marginMm: 4,
+  cutMarks: 'ticks',
+  cutMethod: 'ai',
+};
 function loadSaved(): Saved {
   try {
     return { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(LS_KEY) ?? '{}') as Partial<Saved>) };
@@ -57,6 +72,9 @@ export function IdPhotoDialog() {
   const imgRef = useRef<HTMLImageElement | null>(null);
   const cutImgRef = useRef<HTMLImageElement | null>(null);
   const [, setLoaded] = useState(0);
+  /** จัดตำแหน่งอัตโนมัติอยู่ (ปิดเมื่อผู้ใช้ลาก/ซูมเอง) */
+  const [autoPos, setAutoPos] = useState(true);
+  const [autoNote, setAutoNote] = useState<string | null>(null);
 
   const aspect = cfg.wMm / cfg.hMm;
   const crop = photo ? fitIdCrop(photo.width, photo.height, aspect, center.x, center.y, scale) : null;
@@ -68,11 +86,12 @@ export function IdPhotoDialog() {
   );
   const dpi = crop ? idPhotoDpi(crop.width, cfg.wMm) : 0;
 
-  const loadImg = (url: string, ref: React.MutableRefObject<HTMLImageElement | null>) => {
+  const loadImg = (url: string, ref: React.MutableRefObject<HTMLImageElement | null>, onLoad?: (img: HTMLImageElement) => void) => {
     const img = new Image();
     img.onload = () => {
       ref.current = img;
       setLoaded((n) => n + 1);
+      onLoad?.(img);
     };
     img.src = url;
   };
@@ -88,29 +107,80 @@ export function IdPhotoDialog() {
       const c = defaultIdCrop(a.width, a.height, aspect);
       setCenter({ x: c.x + c.width / 2, y: c.y + c.height / 2 });
       setScale(1);
+      setAutoPos(true);
+      setAutoNote(null);
       loadImg(a.url, imgRef);
     } catch (e) {
       reportError(e);
     }
   };
 
-  // ตัดฉากหลังสีเรียบ (ไม่ใช้ AI) เมื่อเลือกสีฉากใหม่
-  const runCut = async (tol = tolerance) => {
+  // ค่าปัจจุบันสำหรับ callback ที่เรียกทีหลัง (เช่น ตอนโหลดภาพเสร็จ)
+  const live = useRef({ photo, aspect });
+  live.current = { photo, aspect };
+
+  /** จัดกรอบอัตโนมัติจาก alpha ของภาพที่ตัดคนแล้ว */
+  const applyAuto = (img: HTMLImageElement | null) => {
+    const { photo: p, aspect: asp } = live.current;
+    if (!img || !p) return;
+    const k = Math.min(1, 400 / Math.max(img.naturalWidth, img.naturalHeight));
+    const mw = Math.max(1, Math.round(img.naturalWidth * k));
+    const mh = Math.max(1, Math.round(img.naturalHeight * k));
+    const cv = document.createElement('canvas');
+    cv.width = mw;
+    cv.height = mh;
+    const g = cv.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(img, 0, 0, mw, mh);
+    const px = g.getImageData(0, 0, mw, mh).data;
+    const mask = new Uint8Array(mw * mh);
+    for (let i = 0; i < mask.length; i++) mask[i] = px[i * 4 + 3]!;
+    const c = autoIdCrop(mask, mw, mh, p.width, p.height, asp);
+    if (!c) {
+      setAutoNote('หาตำแหน่งคนในรูปไม่เจอ — จัดตำแหน่งเองได้');
+      return;
+    }
+    const max = defaultIdCrop(p.width, p.height, asp);
+    setCenter({ x: c.x + c.width / 2, y: c.y + c.height / 2 });
+    setScale(c.height / max.height);
+    setAutoNote('จัดตำแหน่งอัตโนมัติแล้ว (ประมาณจากรูปร่างศีรษะ) — ลาก/ซูมปรับได้');
+  };
+
+  // ตัดฉากหลัง: AI ตัดคน (MODNet ในเครื่อง/เซิร์ฟเวอร์ของร้าน ไม่ส่งออกภายนอก) หรือ ตัดพื้นสีเรียบ
+  const runCut = async (method = cfg.cutMethod, tol = tolerance) => {
     if (!photo) return;
-    setWorking('กำลังตัดฉากหลัง…');
+    setWorking(method === 'ai' ? 'กำลังตัดคนออกจากฉากด้วย AI…' : 'กำลังตัดฉากหลัง…');
     try {
-      const out = await processAsset(photo.id, [{ op: 'removeBackgroundColor', tolerance: tol, feather: 1.2 }], `${photo.name.replace(/\.[^.]+$/, '')}-ตัดฉาก.png`);
+      const ops = method === 'ai' ? [{ op: 'removeBackgroundAi' as const }] : [{ op: 'removeBackgroundColor' as const, tolerance: tol, feather: 1.2 }];
+      const out = await processAsset(photo.id, ops, `${photo.name.replace(/\.[^.]+$/, '')}-ตัดฉาก.png`);
       setCut(out);
-      loadImg(out.url, cutImgRef);
+      loadImg(out.url, cutImgRef, (img) => {
+        if (method === 'ai' && autoPosRef.current) applyAuto(img);
+      });
     } catch (e) {
-      reportError(e);
+      setCut(null);
+      cutImgRef.current = null;
+      reportError(e, 'ตัดฉากหลังไม่สำเร็จ');
     } finally {
       setWorking(null);
     }
   };
+  const autoPosRef = useRef(autoPos);
+  autoPosRef.current = autoPos;
+  // AI: ตัดทันทีที่เลือกรูป (ใช้ทั้งเปลี่ยนฉากและจัดตำแหน่งอัตโนมัติ) / สีเรียบ: ตัดเมื่อเลือกสีฉาก
+  const needCut = cfg.cutMethod === 'ai' || !!bgColor;
   useEffect(() => {
-    if (photo && bgColor && !cut && !working) void runCut();
-  }, [photo, bgColor]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (photo && needCut && !working) void runCut();
+  }, [photo, cfg.cutMethod, needCut]); // eslint-disable-line react-hooks/exhaustive-deps
+  // เปลี่ยนขนาดรูประหว่างจัดอัตโนมัติ → จัดใหม่
+  useEffect(() => {
+    if (autoPos && cfg.cutMethod === 'ai') applyAuto(cutImgRef.current);
+  }, [aspect]); // eslint-disable-line react-hooks/exhaustive-deps
+  const manual = () => {
+    if (autoPos) {
+      setAutoPos(false);
+      setAutoNote(null);
+    }
+  };
 
   // ----- พื้นที่ครอป -----
   const cropCanvas = useRef<HTMLCanvasElement>(null);
@@ -154,6 +224,7 @@ export function IdPhotoDialog() {
 
   const drag = useRef<{ sx: number; sy: number; cx: number; cy: number } | null>(null);
   const onDown = (e: React.PointerEvent) => {
+    manual();
     (e.target as Element).setPointerCapture(e.pointerId);
     drag.current = { sx: e.clientX, sy: e.clientY, cx: crop ? crop.x + crop.width / 2 : center.x, cy: crop ? crop.y + crop.height / 2 : center.y };
   };
@@ -166,7 +237,10 @@ export function IdPhotoDialog() {
     if (drag.current && crop) setCenter({ x: crop.x + crop.width / 2, y: crop.y + crop.height / 2 });
     drag.current = null;
   };
-  const onWheel = (e: React.WheelEvent) => setScale((s) => Math.min(1, Math.max(0.1, s * (e.deltaY > 0 ? 1.05 : 0.95))));
+  const onWheel = (e: React.WheelEvent) => {
+    manual();
+    setScale((s) => Math.min(1, Math.max(0.1, s * (e.deltaY > 0 ? 1.05 : 0.95))));
+  };
 
   // ----- ตัวอย่างรูปสำเร็จ -----
   const prevCanvas = useRef<HTMLCanvasElement>(null);
@@ -260,17 +334,39 @@ export function IdPhotoDialog() {
                 aria-label="พื้นที่ครอปรูป"
               />
               <Field label="ซูม (ลากรูปเพื่อเลื่อนตำแหน่ง)">
-                <input type="range" min={10} max={100} value={Math.round(scale * 100)} onChange={(e) => setScale(Number(e.target.value) / 100)} />
+                <input
+                  type="range"
+                  min={10}
+                  max={100}
+                  value={Math.round(scale * 100)}
+                  onChange={(e) => {
+                    manual();
+                    setScale(Number(e.target.value) / 100);
+                  }}
+                />
               </Field>
               <div className="row">
                 <button className="btn" onClick={() => void choose()}>
                   เปลี่ยนรูป
                 </button>
+                {cfg.cutMethod === 'ai' && (
+                  <button
+                    className="btn"
+                    disabled={!cutImgRef.current || !!working}
+                    onClick={() => {
+                      setAutoPos(true);
+                      applyAuto(cutImgRef.current);
+                    }}
+                  >
+                    จัดตำแหน่งอัตโนมัติ
+                  </button>
+                )}
                 <span className={`small ${dpi < 250 ? 'warn-text' : 'muted'}`}>
                   ความละเอียด {dpi} DPI {dpi < 250 ? '— ต่ำ รูปอาจไม่คม (ใช้รูปที่ใหญ่กว่านี้ หรือซูมออก)' : ''}
                 </span>
               </div>
-              <p className="muted small">เส้นประเป็นแนวช่วยวางใบหน้าเท่านั้น ยังไม่มีระบบตรวจจับใบหน้าอัตโนมัติ — ตรวจข้อกำหนดของหน่วยงานก่อนพิมพ์</p>
+              {autoNote && <p className="small">{autoNote}</p>}
+              <p className="muted small">เส้นประเป็นแนวช่วยวางใบหน้า — ตรวจข้อกำหนดของหน่วยงานก่อนพิมพ์</p>
             </>
           ) : (
             <div className="idphoto-empty">
@@ -317,15 +413,46 @@ export function IdPhotoDialog() {
             </div>
           </Field>
           {cfg.bgId === 'custom' && <ColorInput value={cfg.customColor} onChange={(c) => set({ customColor: c })} />}
-          {bgColor && photo && (
-            <Field label={`ความไวการตัดฉาก: ${tolerance}`} hint="ตัดได้เฉพาะพื้นหลังสีเรียบ (ไม่ใช้ AI) — ถ้ากินเข้าเสื้อผ้า/ผม ให้ลดค่า ถ้าเหลือขอบฉากเดิม ให้เพิ่มค่า">
-              <div className="row">
-                <input type="range" min={8} max={80} value={tolerance} onChange={(e) => setTolerance(Number(e.target.value))} />
-                <button className="btn small" disabled={!!working} onClick={() => void runCut()}>
-                  ตัดใหม่
-                </button>
-              </div>
-            </Field>
+          <Field label="วิธีตัดฉากหลัง">
+            <div className="seg">
+              <button
+                className={cfg.cutMethod === 'ai' ? 'on' : ''}
+                onClick={() => {
+                  setCut(null);
+                  cutImgRef.current = null;
+                  set({ cutMethod: 'ai' });
+                }}
+              >
+                AI ตัดคน (แนะนำ)
+              </button>
+              <button
+                className={cfg.cutMethod === 'color' ? 'on' : ''}
+                onClick={() => {
+                  setCut(null);
+                  cutImgRef.current = null;
+                  set({ cutMethod: 'color' });
+                }}
+              >
+                ตัดพื้นสีเรียบ
+              </button>
+            </div>
+          </Field>
+          {cfg.cutMethod === 'ai' ? (
+            <p className="muted small">
+              ตัดคนด้วยโมเดล AI ที่รันบนเครื่อง/เซิร์ฟเวอร์ของร้าน (ไม่ส่งรูปออกภายนอก ไม่มีค่าใช้จ่าย) ใบหน้าเป็นพิกเซลเดิม 100% ครั้งแรกต้องดาวน์โหลดโมเดล ~26 MB
+            </p>
+          ) : (
+            bgColor &&
+            photo && (
+              <Field label={`ความไวการตัดฉาก: ${tolerance}`} hint="ตัดได้เฉพาะพื้นหลังสีเรียบ — ถ้ากินเข้าเสื้อผ้า/ผม ให้ลดค่า ถ้าเหลือขอบฉากเดิม ให้เพิ่มค่า">
+                <div className="row">
+                  <input type="range" min={8} max={80} value={tolerance} onChange={(e) => setTolerance(Number(e.target.value))} />
+                  <button className="btn small" disabled={!!working} onClick={() => void runCut('color')}>
+                    ตัดใหม่
+                  </button>
+                </div>
+              </Field>
+            )
           )}
 
           <div className="idphoto-preview">

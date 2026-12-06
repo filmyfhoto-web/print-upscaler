@@ -9,7 +9,7 @@
 import { app, BrowserWindow, Menu, dialog, ipcMain, shell, type MenuItemConstructorOptions } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs/promises';
-import { stitchTiles, encodeRaster, buildRasterPdf, applyOps, validateIcc, parseFont, weightFromSubfamily, detectFileType, type ImageOp } from '@natta/engine';
+import { stitchTiles, encodeRaster, buildRasterPdf, applyOps, validateIcc, parseFont, weightFromSubfamily, detectFileType, setModelDir, type ImageOp } from '@natta/engine';
 
 const isMac = process.platform === 'darwin';
 const MAX_PROJECT_BYTES = 1024 * 1024 * 1024; // 1 GB
@@ -318,6 +318,8 @@ if (!app.requestSingleInstanceLock()) {
     else pendingOpen = p;
   });
   void app.whenReady().then(() => {
+    // โมเดลตัดฉาก (MODNet) เก็บในโฟลเดอร์ข้อมูลของแอป ดาวน์โหลดครั้งแรกที่ใช้
+    setModelDir(path.join(app.getPath('userData'), 'models'));
     pendingOpen = pendingOpen ?? projectArg(process.argv);
     if (pendingOpen) grantFile(pendingOpen);
     registerIpc();

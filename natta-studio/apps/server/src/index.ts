@@ -2,6 +2,7 @@ import { loadConfig } from './config';
 import { createPool, migrate } from './db';
 import { createApp } from './app';
 import { ensureAdmin, resetAdminPassword } from './auth';
+import { ensureMattingModel } from '@natta/engine';
 import { createDesignAi } from './ai/design-ai';
 import { createImageProvider } from './ai/image-provider';
 
@@ -19,6 +20,10 @@ async function main() {
   const images = createImageProvider(cfg);
   console.log(`[natta] AI จัดเลย์เอาต์: ${ai ? `${ai.provider} (${ai.model})` : 'ยังไม่ตั้งค่า (OPENAI_API_KEY หรือ ANTHROPIC_API_KEY)'}`);
   console.log(`[natta] Image provider: ${images ? `${images.name} (${images.model})` : 'ปิดใช้งาน'}`);
+  // โมเดลตัดฉาก (รันในเครื่อง) — เตรียมไว้เบื้องหลัง ไม่ให้การเปิดเซิร์ฟเวอร์ต้องรอ
+  ensureMattingModel()
+    .then((p) => console.log(`[natta] ตัดฉากด้วย AI (MODNet ในเครื่อง): พร้อม — ${p}`))
+    .catch((e) => console.warn(`[natta] ตัดฉากด้วย AI: ยังไม่พร้อม (${e instanceof Error ? e.message : e}) — จะลองใหม่เมื่อมีการใช้งาน`));
 
   const { app } = createApp({ cfg, db, ai, images });
   const server = app.listen(cfg.port, () => console.log(`[natta] API พร้อมใช้งานที่ http://localhost:${cfg.port}/api`));

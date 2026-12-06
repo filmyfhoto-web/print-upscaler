@@ -55,6 +55,31 @@
 - คำนวณใน `packages/shared/src/idphoto.ts` + เทสต์ `packages/shared/test/idphoto.test.ts`
 
 ยังไม่มี (ระบุตามจริง):
-- ตรวจจับใบหน้า/จัดตำแหน่งอัตโนมัติ — ตอนนี้ผู้ใช้วางเองตามเส้นช่วย
-- ตัดฉากหลังที่ไม่ใช่สีเรียบ (ต้องใช้โมเดล AI ตัดคน — Phase 4)
+- ~~ตรวจจับใบหน้า/จัดตำแหน่งอัตโนมัติ~~ / ~~ตัดฉากหลังที่ไม่ใช่สีเรียบ~~ → ดูหัวข้อ "AI ตัดคน" ด้านล่าง
 - ขนาดรูป "นิ้ว" ยังเป็นค่าเริ่มต้นที่ต้องให้ร้านยืนยัน เพราะแต่ละหน่วยงานใช้ขนาดต่างกัน
+
+## V4.0 Phase 2 — รูปติดบัตร: AI ตัดคน + จัดตำแหน่งอัตโนมัติ
+ใช้งานได้จริง:
+- **AI ตัดคนออกจากฉาก** ด้วยโมเดล MODNet (portrait matting, Apache-2.0) รันในเครื่อง/เซิร์ฟเวอร์ของร้านผ่าน `onnxruntime-node`
+  - ไม่ส่งรูปลูกค้าออกภายนอก ไม่มีค่าใช้จ่ายต่อภาพ ไม่ต้องมี API Key (~0.6 วินาที/ภาพบน CPU)
+  - ไม่สร้างพิกเซลใหม่: พิกเซลทึบ (ใบหน้า เสื้อผ้า) เป็นของเดิม 100% — แก้สีเฉพาะขอบโปร่งแสง (เส้นผม) ไม่ให้มีขอบสีฉากเก่าติด
+  - ไฟล์โมเดล (~26 MB) ดาวน์โหลดจาก Hugging Face แบบตรึง revision และตรวจ SHA-256 ทุกครั้ง; เซิร์ฟเวอร์ดาวน์โหลดตอน build (`apps/server/build.mjs`, ข้ามได้ด้วย `NATTA_SKIP_MODEL_FETCH=1`) และตอนเริ่มทำงาน, แอปเดสก์ท็อปเก็บไว้ในโฟลเดอร์ userData และดาวน์โหลดเมื่อใช้ครั้งแรก
+- หน้าต่างรูปติดบัตร: เลือกวิธีตัดฉาก **AI ตัดคน (ค่าเริ่มต้น)** / ตัดพื้นสีเรียบ (แบบเดิม); เลือกรูปแล้วตัดคนให้ทันที
+- **จัดตำแหน่งอัตโนมัติ** จากรูปร่างศีรษะใน alpha matte (`autoIdCrop` ใน `packages/shared/src/idphoto.ts`) — ศีรษะสูง ~70% ของรูป ขอบบน ~10%; ลาก/ซูมเองได้ และมีปุ่ม "จัดตำแหน่งอัตโนมัติ"
+- แถบคุณสมบัติรูปภาพ: ปุ่ม **ตัดคนออกจากฉาก (AI)** (image op ใหม่ `removeBackgroundAi`)
+
+### แก้ไขไฟล์
+- ใหม่: `packages/engine/src/matting.ts`, `packages/engine/test/matting.test.ts`, `packages/engine/test/fixtures/portrait-fictional.jpg` (+README — ภาพบุคคลสมมติที่สร้างด้วย AI), `apps/server/src/fetch-model.ts`, `.npmrc` (`onnxruntime-node-install=skip` — ไม่ดาวน์โหลด CUDA ~500 MB)
+- แก้: `packages/engine/src/{imageops,index}.ts`, `packages/engine/package.json`, `packages/shared/src/{idphoto,api,modules}.ts`, `packages/shared/test/idphoto.test.ts`,
+  `apps/server/{build.mjs,package.json}`, `apps/server/src/{index.ts,routes/ai.ts}`, `apps/server/test/api.test.ts`,
+  `apps/desktop/{package.json,electron/build.mjs,electron/main.ts}`, `apps/desktop/src/dialogs/IdPhotoDialog.tsx`, `apps/desktop/src/components/PropertiesPanel.tsx`, `.gitignore` (`models/`)
+
+### ไม่เปลี่ยน
+- ฐานข้อมูล (ไม่มี migration), ระบบเดิมทั้งหมด, `render.yaml`
+
+### ยังไม่มี / ข้อจำกัด (ระบุตามจริง)
+- จัดตำแหน่งอัตโนมัติประมาณจากรูปร่างศีรษะ **ไม่ใช่ระบบตรวจจับใบหน้า** และไม่ตรวจข้อกำหนดหน่วยงาน (เช่น หลับตา/เอียงหน้า) — ควรตรวจก่อนพิมพ์
+- AI ตัดคนออกแบบมาสำหรับภาพบุคคล ไม่เหมาะกับภาพสินค้า/สิ่งของ
+- แอปเดสก์ท็อป: ยังไม่ได้ทดสอบตัวติดตั้งจริงบน Windows/macOS ที่มี `onnxruntime-node` (ทดสอบแล้วบน Linux/เว็บ); macOS รองรับเฉพาะ Apple Silicon (arm64) เพราะ onnxruntime ไม่มีไฟล์สำหรับ Mac Intel
+- Render แผน Starter (RAM 512 MB): ใช้หน่วยความจำเพิ่มระหว่างตัดภาพใหญ่ — ถ้าภาพใหญ่มากแล้วเซิร์ฟเวอร์รีสตาร์ต ให้ย่อภาพก่อนหรือเพิ่มแผน
+- ขนาดรูป "นิ้ว" ยังต้องให้ร้านยืนยัน

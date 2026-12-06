@@ -83,6 +83,7 @@ export interface ImageProcessOp {
     | 'adjust'
     | 'upscale'
     | 'removeBackgroundColor'
+    | 'removeBackgroundAi'
     | 'extendCanvas'
     | 'autoLevels';
   [key: string]: unknown;

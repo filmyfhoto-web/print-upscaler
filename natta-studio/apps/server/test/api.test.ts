@@ -10,6 +10,7 @@ import { loadConfig } from '../src/config';
 import { createPool, migrate, type Db } from '../src/db';
 import { createApp } from '../src/app';
 import { ensureAdmin, resetAdminPassword } from '../src/auth';
+import { mattingModelPath, setModelDir } from '@natta/engine';
 import type { DesignAi, LayoutRequest } from '../src/ai/claude';
 import type { ImageProvider } from '../src/ai/image-provider';
 
@@ -321,6 +322,23 @@ describe('image processing & print export', () => {
     expect(r.status).toBe(201);
     expect([r.body.asset.width, r.body.asset.height]).toEqual([2400, 1600]);
   });
+
+  // ใช้โมเดลที่แคชไว้ใน natta-studio/models (ดาวน์โหลดตอน build) — ถ้าไม่มีจะข้าม (ไม่ดาวน์โหลดระหว่างเทสต์)
+  setModelDir(path.resolve(__dirname, '../../../models'));
+  it.skipIf(!fs.existsSync(mattingModelPath()))('cuts a person out with the local AI matting model via /api/image/process', async () => {
+    const img = fs.readFileSync(path.resolve(__dirname, '../../../packages/engine/test/fixtures/portrait-fictional.jpg'));
+    const up = await request(app).post('/api/assets').set('Authorization', `Bearer ${empToken}`).field('kind', 'image').attach('file', img, 'portrait.jpg');
+    expect(up.status).toBe(201);
+    const r = await request(app).post('/api/image/process').set('Authorization', `Bearer ${empToken}`).send({ assetId: up.body.asset.id, ops: [{ op: 'removeBackgroundAi' }] });
+    expect(r.status).toBe(201);
+    expect([r.body.asset.width, r.body.asset.height]).toEqual([384, 576]);
+    const f = await request(app).get(`/api/assets/${r.body.asset.id}/file`).set('Authorization', `Bearer ${empToken}`).buffer(true).parse((res, cb) => { const c: Buffer[] = []; res.on('data', (d: Buffer) => c.push(d)); res.on('end', () => cb(null, Buffer.concat(c))); });
+    const { data, info } = await sharp(f.body as Buffer).raw().toBuffer({ resolveWithObject: true });
+    expect(info.channels).toBe(4);
+    const a = (x: number, y: number) => data[(y * info.width + x) * 4 + 3]!;
+    expect(a(5, 5)).toBeLessThan(20); // ฉากหลัง → โปร่งใส
+    expect(a(192, 200)).toBeGreaterThan(235); // ใบหน้า → ทึบ
+  }, 60_000);
 
   it('stitches tiles server-side into CMYK JPEG and print PDF', async () => {
     const t1 = await png(100, 100, '#ff0000');

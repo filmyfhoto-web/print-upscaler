@@ -55,12 +55,12 @@ export const STUDIO_MODULES: StudioModule[] = [
 
   // ----- PHOTO STUDIO -----
   { id: 'photo-ai', group: 'photo', label: 'แต่งภาพ AI', icon: '✨', status: 'partial', note: 'ปรับแสง/คม/ลดนอยส์ (ไม่ใช้ AI) และแก้บางส่วน/ขยายฉากด้วย AI (ต้องตั้งค่า Image Provider)', action: { kind: 'photoEdit', panel: 'properties' } },
-  { id: 'id-photo', group: 'photo', label: 'รูปติดบัตร', icon: '🪪', status: 'partial', phase: 2, note: 'ครอปตามขนาด 1/1.5/2 นิ้ว/พาสปอร์ต เปลี่ยนสีฉาก จัดหลายรูปต่อแผ่นพร้อมเส้นตัด — ตัดฉากได้เฉพาะพื้นสีเรียบ ยังไม่มีตรวจจับใบหน้าอัตโนมัติ', action: { kind: 'openDialog', dialog: 'idPhoto' } },
+  { id: 'id-photo', group: 'photo', label: 'รูปติดบัตร', icon: '🪪', status: 'partial', phase: 2, note: 'ครอปตามขนาด 1/1.5/2 นิ้ว/พาสปอร์ต ตัดคนด้วย AI (MODNet ในเครื่อง) เปลี่ยนสีฉาก จัดตำแหน่งอัตโนมัติจากรูปร่างศีรษะ จัดหลายรูปต่อแผ่นพร้อมเส้นตัด — ยังไม่มีระบบตรวจจับใบหน้า/ตรวจข้อกำหนดหน่วยงาน', action: { kind: 'openDialog', dialog: 'idPhoto' } },
   { id: 'outfit', group: 'photo', label: 'เปลี่ยนชุด', icon: '👔', status: 'planned', phase: 2, note: 'เปลี่ยนชุดด้วย AI โดยรักษาใบหน้าต้นฉบับ 100% (ต้องมี Image Provider)', action: none },
   { id: 'graduation', group: 'photo', label: 'ภาพรับปริญญา', icon: '🎓', status: 'planned', phase: 2, note: 'ชุดครุย ฉาก และกรอบภาพรับปริญญา', action: none },
   { id: 'memorial', group: 'photo', label: 'ภาพหน้าศพ', icon: '🕯', status: 'partial', phase: 2, note: 'มีเทมเพลตภาพหน้าศพ — ยังไม่มีขั้นตอนเฉพาะ (เปลี่ยนชุด/ฉากอัตโนมัติ)', action: { kind: 'templates', category: 'memorial' } },
   { id: 'restore', group: 'photo', label: 'ซ่อมภาพเก่า', icon: '🩹', status: 'planned', phase: 4, note: 'ลบรอยขีดข่วน/คราบ ด้วย AI — ต้องติดตั้งโมเดลหรือใช้ Image Provider', action: none },
-  { id: 'remove-bg', group: 'photo', label: 'ตัดฉากหลัง', icon: '✂', status: 'partial', phase: 4, note: 'ตัดพื้นหลังสีเรียบได้ (ไม่ใช้ AI) — พื้นหลังซับซ้อนต้องใช้โมเดล AI เพิ่มเติม', action: { kind: 'photoEdit', panel: 'properties' } },
+  { id: 'remove-bg', group: 'photo', label: 'ตัดฉากหลัง', icon: '✂', status: 'partial', phase: 4, note: 'ตัดคนออกจากฉากด้วย AI (MODNet ในเครื่อง ไม่มีค่าใช้จ่าย) และตัดพื้นสีเรียบ — ยังตัดสินค้า/สิ่งของด้วย AI ไม่ได้', action: { kind: 'photoEdit', panel: 'properties' } },
   { id: 'upscale', group: 'photo', label: 'ขยายภาพ', icon: '⤢', status: 'partial', phase: 4, note: 'ขยายแบบคำนวณ (Lanczos) — ยังไม่ใช่ AI upscale', action: { kind: 'photoEdit', panel: 'properties' } },
 
   // ----- PRINT STUDIO -----

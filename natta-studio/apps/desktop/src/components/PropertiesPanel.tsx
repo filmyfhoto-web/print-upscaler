@@ -473,6 +473,12 @@ function ImageSection({ layer }: { layer: ImageLayer }) {
           </button>
         </div>
         <div className="muted small">ลบพื้นหลังที่เป็นสีเดียวต่อเนื่องจากขอบภาพ (เช่น ฉากถ่ายรูป) — ไม่เหมาะกับพื้นหลังที่ซับซ้อน</div>
+        <div className="row">
+          <button className="btn small" onClick={() => void run('กำลังตัดคนออกจากฉากด้วย AI…', [{ op: 'removeBackgroundAi' }])}>
+            ตัดคนออกจากฉาก (AI)
+          </button>
+        </div>
+        <div className="muted small">โมเดล AI ตัดคน (MODNet) รันในเครื่อง/เซิร์ฟเวอร์ของร้าน ไม่ส่งรูปออกภายนอก — เหมาะกับภาพบุคคล ไม่เหมาะกับภาพสินค้า/สิ่งของ</div>
         <h4>ขยายพื้นหลัง (มม.)</h4>
         <div className="grid4">
           {(['top', 'right', 'bottom', 'left'] as const).map((k) => (

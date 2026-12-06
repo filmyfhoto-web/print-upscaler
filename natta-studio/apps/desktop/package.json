@@ -38,7 +38,8 @@
     "zustand": "^5.1.0"
   },
   "dependencies": {
-    "sharp": "^0.35.6"
+    "sharp": "^0.35.6",
+    "onnxruntime-node": "^1.31.1"
   },
   "homepage": "https://github.com/filmyfhoto-web/print-upscaler",
   "build": {
@@ -58,7 +59,8 @@
     "asar": true,
     "asarUnpack": [
       "**/node_modules/sharp/**/*",
-      "**/node_modules/@img/**/*"
+      "**/node_modules/@img/**/*",
+      "**/node_modules/onnxruntime-node/**/*"
     ],
     "npmRebuild": false,
     "fileAssociations": [
@@ -81,7 +83,12 @@
         }
       ],
       "icon": "build/icon.ico",
-      "artifactName": "NATTA-AI-Design-Studio-Setup-${version}.${ext}"
+      "artifactName": "NATTA-AI-Design-Studio-Setup-${version}.${ext}",
+      "files": [
+        "!**/node_modules/onnxruntime-node/bin/napi-v6/linux/**",
+        "!**/node_modules/onnxruntime-node/bin/napi-v6/darwin/**",
+        "!**/node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**"
+      ]
     },
     "nsis": {
       "oneClick": false,
@@ -98,7 +105,11 @@
       "icon": "build/icon.icns",
       "category": "public.app-category.graphics-design",
       "hardenedRuntime": true,
-      "artifactName": "NATTA-AI-Design-Studio-${version}-${arch}.${ext}"
+      "artifactName": "NATTA-AI-Design-Studio-${version}-${arch}.${ext}",
+      "files": [
+        "!**/node_modules/onnxruntime-node/bin/napi-v6/linux/**",
+        "!**/node_modules/onnxruntime-node/bin/napi-v6/win32/**"
+      ]
     },
     "linux": {
       "target": [
@@ -108,7 +119,12 @@
       "category": "Graphics",
       "artifactName": "NATTA-AI-Design-Studio-${version}-${arch}.${ext}",
       "executableName": "natta-design-studio",
-      "syncDesktopName": true
+      "syncDesktopName": true,
+      "files": [
+        "!**/node_modules/onnxruntime-node/bin/napi-v6/darwin/**",
+        "!**/node_modules/onnxruntime-node/bin/napi-v6/win32/**",
+        "!**/node_modules/onnxruntime-node/bin/napi-v6/linux/arm64/**"
+      ]
     },
     "executableName": "natta-design-studio",
     "publish": null
