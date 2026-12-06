@@ -519,6 +519,13 @@ function ImageSection({ layer }: { layer: ImageLayer }) {
         >
           ⟁ แปลงเป็นเวกเตอร์ (SVG)
         </button>
+        <button
+          className="btn small"
+          title="เส้นตัดรอบภาพสำหรับสติกเกอร์ไดคัท (ขยายจากขอบโปร่งใสของภาพ) พร้อมขอบขาว"
+          onClick={() => useApp.getState().openDialog('diecut', { layerId: layer.id })}
+        >
+          ✂ สร้างเส้นไดคัท (สติกเกอร์)
+        </button>
       </Section>
       <Section title="ปรับแสงและสี (แก้ไขย้อนกลับได้)">
         {(['brightness', 'contrast', 'saturation'] as const).map((k) => (

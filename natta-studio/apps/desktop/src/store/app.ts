@@ -40,6 +40,7 @@ export type DialogName =
   | 'imposition'
   | 'batch'
   | 'stamp'
+  | 'diecut'
   | null;
 
 export type RightPanel = 'properties' | 'layers' | 'ai' | 'library' | 'job';

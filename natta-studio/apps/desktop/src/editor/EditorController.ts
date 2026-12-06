@@ -813,6 +813,21 @@ export class EditorController {
     this.commit();
   }
 
+  /** เพิ่มเส้นไดคัท (เหนือภาพ) และขอบขาว (ใต้ภาพ) ให้ภาพ id — ย้อนกลับได้ในขั้นเดียว */
+  async addDieCut(imageId: string, cut: Layer, backing: Layer | null) {
+    const img = this.findById(imageId);
+    if (!img) throw new Error('ไม่พบภาพที่เลือก');
+    const c = this.canvas!;
+    const cutObj = await layerToObject(cut, assets.resolve);
+    const backObj = backing ? await layerToObject(backing, assets.resolve) : null;
+    const idx = c.getObjects().indexOf(img);
+    c.insertAt(idx + 1, cutObj);
+    if (backObj) c.insertAt(idx, backObj);
+    c.setActiveObject(cutObj);
+    c.requestRenderAll();
+    this.commit();
+  }
+
   /** แทนที่ไฟล์ภาพของเลเยอร์เดิม (หลังปรับภาพ/ลบพื้นหลัง/ขยาย) โดยคงตำแหน่งและขนาด */
   async replaceImageSource(id: string, asset: StoredAsset, keepCropRatio = true) {
     const l = this.getDocument().layers.find((x) => x.id === id);
