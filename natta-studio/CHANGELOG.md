@@ -34,5 +34,5 @@
 
 ## แก้ไขการ Deploy บน Render
 - `render.yaml`: ใช้ `npm ci --include=dev` ทั้ง API และเว็บ (Render ตั้ง `NODE_ENV=production` ทำให้ `npm ci` ข้าม devDependencies เช่น esbuild/vite แล้ว build ล้ม)
-- `apps/server/package.json`: เพิ่ม `esbuild` เป็น devDependency ของเซิร์ฟเวอร์ (ใช้ใน `build.mjs`)
+- `apps/server/package.json`: ย้าย `esbuild` เป็น dependency ของเซิร์ฟเวอร์ (ใช้ใน `build.mjs`) เพื่อให้ build ได้แม้คำสั่ง build เดิม (`npm ci` ไม่มี `--include=dev`) ยังค้างอยู่ใน Render
 - ทดสอบจำลอง: ติดตั้งใหม่ + build + `npm start` โหมด production → migration, สร้าง admin, `/api/health`, `/api/features`, login ผ่าน; เมื่อไม่มี `OPENAI_API_KEY` เซิร์ฟเวอร์ยังเปิดได้ และแสดงว่า AI ยังไม่ตั้งค่า
