@@ -12,7 +12,7 @@ import { openAssetForEditing } from '../commands';
  */
 const MAX_FILE_MB = 20;
 
-type CardId = 'sign' | 'photo' | 'restore' | 'text' | 'edit' | 'removeBg' | 'vector' | 'idPhoto' | 'diecut';
+type CardId = 'sign' | 'photo' | 'restore' | 'text' | 'edit' | 'removeBg' | 'vector' | 'idPhoto' | 'portrait' | 'diecut';
 interface Card {
   id: CardId;
   title: string;
@@ -36,6 +36,7 @@ const CARDS: Card[] = [
   { id: 'removeBg', title: 'ตัดฉากหลัง', desc: 'AI ตัดคนออกจากฉาก ได้ PNG พื้นโปร่งใสขนาดเท่าเดิม', icon: I('M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M12 8a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M7.5 17c1-2 2.6-3 4.5-3s3.5 1 4.5 3'), tag: 'ไม่มีค่าใช้จ่าย' },
   { id: 'vector', title: 'แปลงโลโก้เป็นเวกเตอร์', desc: 'โลโก้/กราฟิกสีเรียบ → SVG ขยายเท่าไรก็ไม่แตก', icon: I('M5 19L19 5M5 19a2 2 0 1 1-.01 0M19 5a2 2 0 1 1-.01 0M5 5h6M13 19h6'), tag: 'ไม่มีค่าใช้จ่าย' },
   { id: 'idPhoto', title: 'ทำรูปติดบัตร', desc: 'ครอปตามขนาด เปลี่ยนสีฉาก จัดหลายรูปต่อแผ่นพร้อมเส้นตัด', icon: I('M4 5h16v14H4zM9 10a2 2 0 1 0 0 .01M6.5 16c.6-1.5 1.5-2.2 2.5-2.2s1.9.7 2.5 2.2M14 9h4M14 13h4') },
+  { id: 'portrait', title: 'รับปริญญา / หน้าศพ / เปลี่ยนชุด', desc: 'ตัดคนวางบนฉาก ใส่กรอบ ชุดจากคลัง และชื่อ — ใบหน้าเดิม 100%', icon: I('M12 3l9 4-9 4-9-4zM7 9v4c0 1.5 2.2 3 5 3s5-1.5 5-3V9M21 7v5'), tag: 'ไม่มีค่าใช้จ่าย' },
   { id: 'diecut', title: 'ทำสติกเกอร์ไดคัท', desc: 'สร้างเส้นตัดตามรูปทรงภาพ / มุมมน / วงรี พร้อมขอบขาว', icon: I('M12 3l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z') },
 ];
 
@@ -111,6 +112,8 @@ export function ImageHubDialog() {
           return openDialog('vectorize', { assetId: a.id });
         case 'idPhoto':
           return openDialog('idPhoto', { assetId: a.id });
+        case 'portrait':
+          return openDialog('portrait', { assetId: a.id });
         case 'text': {
           // ป้าย/กราฟิก: ไม่ใช่ภาพบุคคล จึงไม่ล็อก "รักษาภาพบุคคลต้นฉบับ"
           const layerId = openAssetForEditing(a, a.name, { preserveOriginal: false, role: 'graphic' });

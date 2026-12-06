@@ -22,6 +22,7 @@ import { DieCutDialog } from './dialogs/DieCutDialog';
 import { RestoreDialog } from './dialogs/RestoreDialog';
 import { ImageHubDialog } from './dialogs/ImageHubDialog';
 import { AiSignDialog } from './dialogs/AiSignDialog';
+import { PortraitDialog } from './dialogs/PortraitDialog';
 import { assets } from './lib/assets';
 import { LibraryDialog } from './dialogs/LibraryDialog';
 import { NewDocumentDialog } from './dialogs/NewDocumentDialog';
@@ -313,6 +314,7 @@ export function App() {
       {s.dialog === 'restore' && <RestoreDialog />}
       {s.dialog === 'imageHub' && <ImageHubDialog />}
       {s.dialog === 'aiSign' && <AiSignDialog />}
+      {s.dialog === 'portrait' && <PortraitDialog />}
       {s.dialog === 'library' && <LibraryDialog />}
       {s.busy && !s.progress && <div className="busy-overlay" />}
       <Toasts />

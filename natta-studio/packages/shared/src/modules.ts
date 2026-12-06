@@ -16,7 +16,7 @@ export type ModuleAction =
   | { kind: 'newDocument' }
   | { kind: 'templates'; category?: string }
   | { kind: 'photoEdit'; panel?: 'properties' | 'ai' }
-  | { kind: 'openDialog'; dialog: 'projects' | 'settings' | 'users' | 'fonts' | 'idPhoto' | 'upscale' | 'vectorize' | 'imposition' | 'batch' | 'stamp' | 'restore' | 'library' | 'imageHub' | 'aiSign'; props?: Record<string, string> }
+  | { kind: 'openDialog'; dialog: 'projects' | 'settings' | 'users' | 'idPhoto' | 'upscale' | 'vectorize' | 'imposition' | 'batch' | 'stamp' | 'restore' | 'library' | 'imageHub' | 'aiSign' | 'portrait'; props?: Record<string, string> }
   | { kind: 'library' }
   | { kind: 'aiPanel' }
   | { kind: 'none' };
@@ -59,9 +59,9 @@ export const STUDIO_MODULES: StudioModule[] = [
   { id: 'image-hub', group: 'photo', label: 'เริ่มจากภาพ', icon: '⇪', status: 'ready', note: 'ลากภาพมาวางครั้งเดียว แล้วเลือกว่าจะทำอะไร: ขยายงานป้าย / ขยายภาพถ่าย / รีทัชภาพเก่า / แก้ข้อความในภาพ / แต่งภาพ / ตัดฉากหลัง / แปลงเวกเตอร์ / รูปติดบัตร / สติกเกอร์ไดคัท — เปิดเครื่องมือจริงพร้อมภาพให้ทันที', action: { kind: 'openDialog', dialog: 'imageHub' } },
   { id: 'photo-ai', group: 'photo', label: 'แต่งภาพ AI', icon: '✨', status: 'partial', note: 'ปรับแสง/คม/ลดนอยส์ (ไม่ใช้ AI) และแก้บางส่วน/ขยายฉากด้วย AI (ต้องตั้งค่า Image Provider)', action: { kind: 'photoEdit', panel: 'properties' } },
   { id: 'id-photo', group: 'photo', label: 'รูปติดบัตร', icon: '🪪', status: 'partial', phase: 2, note: 'ครอปตามขนาด 1/1.5/2 นิ้ว/พาสปอร์ต ตัดคนด้วย AI (MODNet ในเครื่อง) เปลี่ยนสีฉาก จัดตำแหน่งอัตโนมัติจากรูปร่างศีรษะ จัดหลายรูปต่อแผ่นพร้อมเส้นตัด — ยังไม่มีระบบตรวจจับใบหน้า/ตรวจข้อกำหนดหน่วยงาน', action: { kind: 'openDialog', dialog: 'idPhoto' } },
-  { id: 'outfit', group: 'photo', label: 'เปลี่ยนชุด', icon: '👔', status: 'planned', phase: 2, note: 'เปลี่ยนชุดด้วย AI โดยรักษาใบหน้าต้นฉบับ 100% (ต้องมี Image Provider)', action: none },
-  { id: 'graduation', group: 'photo', label: 'ภาพรับปริญญา', icon: '🎓', status: 'planned', phase: 2, note: 'ชุดครุย ฉาก และกรอบภาพรับปริญญา', action: none },
-  { id: 'memorial', group: 'photo', label: 'ภาพหน้าศพ', icon: '🕯', status: 'partial', phase: 2, note: 'มีเทมเพลตภาพหน้าศพ — ยังไม่มีขั้นตอนเฉพาะ (เปลี่ยนชุด/ฉากอัตโนมัติ)', action: { kind: 'templates', category: 'memorial' } },
+  { id: 'outfit', group: 'photo', label: 'เปลี่ยนชุด', icon: '👔', status: 'partial', note: 'ตัดคนออกจากฉากด้วย AI ในเครื่อง (ใบหน้าเดิม 100%) แล้ววางชุดจากคลังชุดของร้าน (PNG พื้นโปร่งใส) ทับลำตัว ลากปรับให้พอดีคอ เลือกฉาก/กรอบ/ข้อความ → งานแก้ไขได้ — ยังไม่มีเปลี่ยนชุดอัตโนมัติด้วย AI (ชุดต้องปรับตำแหน่งเอง)', action: { kind: 'openDialog', dialog: 'portrait', props: { mode: 'outfit' } } },
+  { id: 'graduation', group: 'photo', label: 'ภาพรับปริญญา', icon: '🎓', status: 'partial', note: 'ตัดคนออกจากฉาก (AI ในเครื่อง) → ฉากรับปริญญา กรอบกรมท่า-ทอง ข้อความชื่อ/ปริญญา/มหาวิทยาลัย ขนาด 4×6–20×24 นิ้ว 300 DPI · วางชุดครุยจากคลังชุดของร้านได้ — ยังไม่มีสวมชุดครุยอัตโนมัติด้วย AI', action: { kind: 'openDialog', dialog: 'portrait', props: { mode: 'graduation' } } },
+  { id: 'memorial', group: 'photo', label: 'ภาพหน้าศพ', icon: '🕯', status: 'partial', note: 'ตัดคนออกจากฉาก (AI ในเครื่อง ใบหน้าเดิม 100%) → ฉากไว้อาลัย กรอบริบบิ้นดำ ข้อความชื่อ/ชาตะ-มรณะ ขนาด 12×18 / 15×21 / 20×24 นิ้ว 300 DPI · วางชุดจากคลังได้ · เทมเพลตภาพหน้าศพเดิมยังอยู่ที่คลังแม่แบบ — ยังไม่มีเปลี่ยนชุดอัตโนมัติด้วย AI', action: { kind: 'openDialog', dialog: 'portrait', props: { mode: 'memorial' } } },
   { id: 'restore', group: 'photo', label: 'ซ่อมภาพเก่า', icon: '🩹', status: 'partial', note: 'ลบฝุ่น/คราบจุดและรอยขีดบาง ๆ (แทนเฉพาะจุดจากพิกเซลรอบข้าง ข้ามบริเวณตา/ปาก) ลดเกรน แก้ภาพซีด/อมเหลือง ทำขาวดำ ปรับชัด/ขยายด้วย AI ในเครื่อง (จำกัด 60%) เทียบก่อน/หลัง — ทำในเครื่อง ไม่มีค่าใช้จ่าย; ยังซ่อมรอยฉีกขาด/ส่วนที่หายไปขนาดใหญ่ และลงสีภาพขาวดำไม่ได้', action: { kind: 'openDialog', dialog: 'restore' } },
   { id: 'remove-bg', group: 'photo', label: 'ตัดฉากหลัง', icon: '✂', status: 'partial', phase: 4, note: 'ตัดคนออกจากฉากด้วย AI (MODNet ในเครื่อง ไม่มีค่าใช้จ่าย) และตัดพื้นสีเรียบ — ยังตัดสินค้า/สิ่งของด้วย AI ไม่ได้', action: { kind: 'photoEdit', panel: 'properties' } },
   { id: 'upscale', group: 'photo', label: 'ขยายภาพ', icon: '⤢', status: 'partial', phase: 4, note: 'ขยาย/ปรับชัดรูปถ่ายและงานป้าย ด้วย AI (Real-ESRGAN ในเครื่อง ไม่มีค่าใช้จ่าย) — รูปถ่ายสูงสุด ×4, ป้าย AI ×4 แล้วขยายต่อถึง ×16 กรอกขนาดป้าย (ล็อกสัดส่วน) 72–300 DPI, ปรับชัดโดยไม่ขยาย, เทียบก่อน/หลัง — ผลเป็นภาพ ไม่ใช่เวกเตอร์ · ยังไม่มีขยายหลายภาพพร้อมกัน/ซ่อมใบหน้า', action: { kind: 'openDialog', dialog: 'upscale' } },
@@ -85,7 +85,7 @@ export const STUDIO_MODULES: StudioModule[] = [
   { id: 'history', group: 'management', label: 'ประวัติงาน', icon: '🕘', status: 'ready', note: 'งานบนเซิร์ฟเวอร์ เลขที่งาน และประวัติการแก้ไข (Revisions)', action: { kind: 'openDialog', dialog: 'projects' }, needsServer: true },
   { id: 'projects', group: 'management', label: 'จัดการโปรเจกต์', icon: '🗂', status: 'ready', note: 'ค้นหา ทำสำเนา ลบ และเปลี่ยนสถานะงาน', action: { kind: 'openDialog', dialog: 'projects' }, needsServer: true },
   { id: 'natta-print', group: 'management', label: 'เชื่อมต่อ natta.print', icon: '🔗', status: 'planned', phase: 5, note: 'รอข้อมูลระบบ natta.print (URL / API) เพื่อเชื่อมใบสั่งงาน', action: none },
-  { id: 'ai-settings', group: 'management', label: 'ตั้งค่า AI', icon: '⚙', status: 'partial', note: 'ดูสถานะ AI และงบที่ใช้ได้ในแถบ AI — ผู้ให้บริการตั้งที่ Backend เท่านั้น', action: { kind: 'photoEdit', panel: 'ai' } },
+  { id: 'ai-settings', group: 'management', label: 'ตั้งค่า AI', icon: '⚙', status: 'partial', note: 'ดูสถานะ AI (เชื่อมต่อแล้วหรือยัง) และงบที่ใช้ไป วันนี้/เดือนนี้ — ผู้ให้บริการและ API Key ตั้งที่ Backend เท่านั้น', action: { kind: 'aiPanel' } },
   { id: 'settings', group: 'management', label: 'ตั้งค่าโปรแกรม', icon: '🛠', status: 'ready', note: 'เซิร์ฟเวอร์ บัญชีผู้ใช้ และรหัสผ่าน', action: { kind: 'openDialog', dialog: 'settings' } },
 ];
 

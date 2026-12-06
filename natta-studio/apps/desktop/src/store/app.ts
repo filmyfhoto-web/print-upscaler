@@ -27,9 +27,6 @@ export type DialogName =
   | 'login'
   | 'settings'
   | 'users'
-  | 'fonts'
-  | 'job'
-  | 'revisions'
   | 'saveTemplate'
   | 'shortcuts'
   | 'about'
@@ -45,6 +42,7 @@ export type DialogName =
   | 'library'
   | 'imageHub'
   | 'aiSign'
+  | 'portrait'
   | null;
 
 export type RightPanel = 'properties' | 'layers' | 'ai' | 'library' | 'job';

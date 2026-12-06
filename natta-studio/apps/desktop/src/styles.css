@@ -550,3 +550,22 @@ label.attach { position: relative; }
 .vec-opt small, .vec-text small { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
 .vec-text { display: flex; flex-direction: column; gap: 6px; padding: 10px 11px; border: 1px dashed var(--line); border-radius: 12px; background: var(--ivory); }
 .vec-text .btn { align-self: flex-start; }
+
+/* จัดภาพบุคคล */
+.portrait { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 18px; }
+.portrait-view { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 540px; border: 1px dashed var(--line); border-radius: 12px; background: repeating-linear-gradient(45deg, #f1f4f8 0 10px, #e9eef4 10px 20px); padding: 14px; }
+.portrait-view.drag-over { border-color: var(--blue); background: var(--blue-soft); }
+.portrait-view > img { max-width: 100%; max-height: 640px; box-shadow: 0 10px 30px -12px rgba(16, 42, 67, .45); background: var(--white); }
+.portrait-wait { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.portrait-wait img { max-height: 420px; max-width: 100%; border-radius: 8px; opacity: .7; }
+.portrait-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; max-height: 640px; overflow: auto; padding-right: 4px; }
+.portrait-side input { width: 100%; }
+.portrait-bgs { display: flex; flex-wrap: wrap; gap: 6px; }
+.portrait-bgs button { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--line); cursor: pointer; }
+.portrait-bgs button.on { outline: 2px solid var(--blue); outline-offset: 2px; }
+.portrait-outfits { display: flex; flex-wrap: wrap; gap: 6px; }
+.portrait-outfits button { min-width: 64px; height: 64px; padding: 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--white); cursor: pointer; font-size: 12px; }
+.portrait-outfits button img { max-width: 56px; max-height: 56px; }
+.portrait-outfits button.on { border-color: var(--blue); background: var(--blue-soft); box-shadow: 0 0 0 1px var(--blue) inset; }
+.portrait-outfits button.add { border-style: dashed; color: var(--blue); }
+.chip.on { border-color: var(--blue); background: var(--blue-soft); color: var(--navy); }
