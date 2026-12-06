@@ -649,6 +649,14 @@ export class EditorController {
     return o;
   }
 
+  /** เพิ่มหลายเลเยอร์ในครั้งเดียว (ย้อนกลับได้ในขั้นเดียว) แล้วเลือกเลเยอร์เหล่านั้น */
+  async addLayers(layers: Layer[]) {
+    for (const l of layers) this.canvas!.add(await layerToObject(l, assets.resolve));
+    this.canvas!.requestRenderAll();
+    this.commit();
+    this.select(layers.map((l) => l.id));
+  }
+
   async addText(text = 'ข้อความ', at?: Point, edit = false) {
     const W = this.doc.size.widthMm;
     const H = this.doc.size.heightMm;

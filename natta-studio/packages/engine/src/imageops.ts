@@ -1,6 +1,7 @@
 import sharp from 'sharp';
 import { removeBackgroundAi } from './matting';
 import { upscaleAi, UPSCALE_MAX_TOTAL } from './superres';
+import { eraseRegions } from './textregion';
 
 /**
  * การปรับแต่งภาพ (ทำในเครื่อง/เซิร์ฟเวอร์ ไม่ส่งภาพออกภายนอก)
@@ -16,6 +17,8 @@ export type ImageOp =
   | { op: 'upscale'; factor: number }
   /** ขยายด้วย AI (Real-ESRGAN ในเครื่อง ×4 แล้ว Lanczos ต่อ) scale 1–16 (1 = ปรับชัดไม่ขยาย), strength 0–1 ผสมกับ Lanczos */
   | { op: 'upscaleAi'; scale: number; strength?: number }
+  /** ลบพื้นที่ (เช่น ข้อความเดิม) โดยระบายจากพื้นรอบ ๆ — พิกัดพิกเซลของภาพ */
+  | { op: 'eraseRegions'; rects: Array<{ x: number; y: number; width: number; height: number }> }
   | { op: 'removeBackgroundColor'; tolerance?: number; feather?: number }
   /** ตัดคนออกจากฉากด้วยโมเดล MODNet ในเครื่อง (ไม่สร้างพิกเซลใหม่) */
   | { op: 'removeBackgroundAi' }
@@ -78,6 +81,8 @@ async function applyOne(buf: Buffer, op: ImageOp): Promise<Buffer> {
       if ((m.width ?? 0) * s * (m.height ?? 0) * s > MAX_OUTPUT_PIXELS) throw new Error('ขนาดหลังขยายใหญ่เกินไป');
       return upscaleAi(buf, { scale: s, strength: op.strength });
     }
+    case 'eraseRegions':
+      return eraseRegions(buf, op.rects.slice(0, 200));
     case 'removeBackgroundAi':
       return removeBackgroundAi(buf);
     case 'removeBackgroundColor':

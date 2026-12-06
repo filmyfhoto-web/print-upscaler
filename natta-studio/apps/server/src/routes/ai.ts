@@ -11,6 +11,8 @@ import {
 } from '@natta/shared';
 import {
   applyOps,
+  analyzeTextRegion,
+  detectTextRegions,
   downscaleForAi,
   stitchTiles,
   encodeRaster,
@@ -49,6 +51,7 @@ const ImageOpSchema: z.ZodType<ImageOp> = z.discriminatedUnion('op', [
   z.object({ op: z.literal('autoLevels') }),
   z.object({ op: z.literal('upscale'), factor: z.number().min(1).max(8) }),
   z.object({ op: z.literal('upscaleAi'), scale: z.number().min(1).max(16), strength: z.number().min(0).max(1).optional() }),
+  z.object({ op: z.literal('eraseRegions'), rects: z.array(z.object({ x: z.number().min(0), y: z.number().min(0), width: z.number().positive(), height: z.number().positive() })).min(1).max(200) }),
   z.object({ op: z.literal('removeBackgroundAi') }),
   z.object({ op: z.literal('removeBackgroundColor'), tolerance: z.number().min(1).max(200).optional(), feather: z.number().min(0).max(10).optional() }),
   z.object({
@@ -300,6 +303,25 @@ export function aiRoutes(ctx: AppContext): Router {
       const out = await applyOps(src.data, body.ops);
       const asset = await storeAsset(ctx, { data: out.data, kind: 'image', name: body.name ?? `ปรับภาพ (${body.ops.map((o) => o.op).join('+')})`, ownerId: req.user!.id });
       res.status(201).json({ asset });
+    }),
+  );
+
+  // ---------- อ่านข้อความในภาพ (OCR ในเครื่อง ไม่มีค่าใช้จ่าย) สำหรับแทนด้วยตัวอักษรจริง ----------
+  r.post(
+    '/image/text',
+    ctx.auth,
+    ah(async (req: AuthedRequest, res) => {
+      const body = z
+        .object({ assetId: z.string(), rect: z.object({ x: z.number().min(0), y: z.number().min(0), width: z.number().positive(), height: z.number().positive() }).optional() })
+        .parse(req.body);
+      const src = await loadAssetData(ctx, body.assetId);
+      if (src.mime === 'image/svg+xml') throw new HttpError(400, 'ภาพ SVG เป็นเวกเตอร์ แก้ข้อความได้โดยตรง');
+      try {
+        const regions = body.rect ? [await analyzeTextRegion(src.data, body.rect)] : await detectTextRegions(src.data);
+        res.json({ regions });
+      } catch (e) {
+        throw new HttpError(500, `อ่านข้อความในภาพไม่สำเร็จ: ${(e as Error).message}`);
+      }
     }),
   );
 

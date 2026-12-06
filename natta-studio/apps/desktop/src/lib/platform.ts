@@ -4,6 +4,7 @@
  * - เว็บเบราว์เซอร์: เปิด/บันทึกผ่านการดาวน์โหลด และให้ Backend ประมวลผลไฟล์ขนาดใหญ่/CMYK/PDF
  */
 
+import type { TextRegionInfo } from '@natta/shared';
 export interface RasterExportRequest {
   width: number;
   height: number;
@@ -30,6 +31,8 @@ export interface NattaBridge {
   pickIccProfile(): Promise<{ path: string; description: string } | null>;
   /** ปรับภาพด้วย libvips ในเครื่อง (ไม่ใช้ AI) */
   processImage(data: ArrayBuffer, ops: unknown[]): Promise<ArrayBuffer>;
+  /** อ่านข้อความ/สีในภาพ (OCR ในเครื่อง) — ไม่มี rect = หาทุกบรรทัดในภาพ */
+  analyzeText(data: ArrayBuffer, rect?: { x: number; y: number; width: number; height: number }): Promise<TextRegionInfo[]>;
   /** อ่านชื่อ/น้ำหนักฟอนต์ และตรวจสิทธิ์การฝัง (ปฏิเสธฟอนต์ Restricted) */
   parseFont(data: ArrayBuffer): Promise<{ family: string; weight: number; italic: boolean; thai: boolean; mime: string }>;
   onMenu(cb: (action: string) => void): () => void;

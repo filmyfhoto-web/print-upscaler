@@ -351,6 +351,20 @@ describe('image processing & print export', () => {
     expect(bad.status).toBe(400);
   }, 60_000);
 
+  it('reads text in an image region (local OCR) and erases it', async () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="60"><rect width="300" height="60" fill="#0E3C8C"/><text x="20" y="40" font-family="DejaVu Sans, sans-serif" font-size="22" fill="#FFFFFF">TEL 081-234-5678</text></svg>`;
+    const img = await sharp(Buffer.from(svg)).png().toBuffer();
+    const up = await request(app).post('/api/assets').set('Authorization', `Bearer ${empToken}`).field('kind', 'image').attach('file', img, 'sign.png');
+    expect(up.status).toBe(201);
+    const r = await request(app).post('/api/image/text').set('Authorization', `Bearer ${empToken}`).send({ assetId: up.body.asset.id, rect: { x: 10, y: 10, width: 260, height: 40 } });
+    expect(r.status).toBe(200);
+    expect(r.body.regions[0].text.replace(/\s+/g, ' ')).toBe('TEL 081-234-5678');
+    expect(r.body.regions[0].backgroundColor).toBe('#0E3C8C');
+    const er = await request(app).post('/api/image/process').set('Authorization', `Bearer ${empToken}`).send({ assetId: up.body.asset.id, ops: [{ op: 'eraseRegions', rects: [r.body.regions[0].ink] }] });
+    expect(er.status).toBe(201);
+    expect((await request(app).post('/api/image/text').send({ assetId: up.body.asset.id })).status).toBe(401);
+  }, 120_000);
+
   it('stitches tiles server-side into CMYK JPEG and print PDF', async () => {
     const t1 = await png(100, 100, '#ff0000');
     const t2 = await png(50, 100, '#0000ff');

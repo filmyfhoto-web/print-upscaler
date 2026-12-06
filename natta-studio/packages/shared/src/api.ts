@@ -83,9 +83,21 @@ export interface ImageProcessOp {
     | 'adjust'
     | 'upscale'
     | 'upscaleAi'
+    | 'eraseRegions'
     | 'removeBackgroundColor'
     | 'removeBackgroundAi'
     | 'extendCanvas'
     | 'autoLevels';
   [key: string]: unknown;
+}
+
+/** ผลวิเคราะห์ข้อความในภาพ (แทนข้อความด้วยตัวอักษรจริง) — พิกัดเป็นพิกเซลของภาพ */
+export interface TextRegionInfo {
+  rect: { x: number; y: number; width: number; height: number };
+  ink: { x: number; y: number; width: number; height: number } | null;
+  textColor: string;
+  backgroundColor: string;
+  /** ข้อความที่ OCR อ่านได้ — อาจผิด ผู้ใช้ต้องตรวจทุกตัวอักษรก่อนใช้ */
+  text: string;
+  confidence: number;
 }

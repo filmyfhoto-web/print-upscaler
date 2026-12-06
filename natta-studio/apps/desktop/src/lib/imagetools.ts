@@ -1,4 +1,4 @@
-import type { ImageProcessOp } from '@natta/shared';
+import type { ImageProcessOp, TextRegionInfo } from '@natta/shared';
 import { assets, type StoredAsset } from './assets';
 import { api } from './api';
 import { bridge } from './platform';
@@ -21,6 +21,15 @@ export async function processAsset(assetId: string, ops: ImageProcessOp[], name:
   const a = await assets.load(info.id);
   a.name = name;
   return a;
+}
+
+/** อ่านข้อความ/สีในภาพด้วย OCR ในเครื่อง (แอปเดสก์ท็อป) หรือบนเซิร์ฟเวอร์ของร้าน (โหมดเว็บ) — ไม่มีค่าใช้จ่าย */
+export async function analyzeImageText(assetId: string, rect?: { x: number; y: number; width: number; height: number }): Promise<TextRegionInfo[]> {
+  const src = await assets.load(assetId);
+  if (src.mime === 'image/svg+xml') throw new Error('ภาพ SVG เป็นเวกเตอร์ แก้ข้อความได้โดยตรง');
+  if (bridge) return bridge.analyzeText(await src.blob.arrayBuffer(), rect);
+  if (!api.loggedIn) throw new Error('การอ่านข้อความในโหมดเว็บต้องเข้าสู่ระบบเซิร์ฟเวอร์ (หรือใช้แอปเดสก์ท็อป)');
+  return api.imageText(await ensureServerAsset(assetId), rect);
 }
 
 /** ส่งภาพขึ้นเซิร์ฟเวอร์ (ถ้ายังเป็นไฟล์ในเครื่อง) แล้วคืน id บนเซิร์ฟเวอร์ */

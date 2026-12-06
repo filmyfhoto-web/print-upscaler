@@ -350,3 +350,11 @@ tr.inactive td { opacity: 0.5; }
 .dpi-cards button small { color: var(--muted, #6B7C93); font-size: 12px; }
 .dpi-cards button.on { border-color: var(--blue); background: #EAF2FA; box-shadow: 0 0 0 1px var(--blue) inset; }
 .idphoto-crop.drag-over .idphoto-empty, .idphoto-crop.drag-over canvas { outline: 3px dashed var(--blue); outline-offset: 2px; }
+/* แทนข้อความในภาพ */
+.textreplace { display: grid; grid-template-columns: 600px 1fr; gap: 16px; }
+.textreplace-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.textreplace-list { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow: auto; }
+.textreplace-item { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; background: #FFFFFF; }
+.textreplace-item.on { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue) inset; }
+.textreplace-item textarea { width: 100%; font-size: 15px; resize: vertical; }
+.textreplace-item input[type='color'] { width: 26px; height: 22px; padding: 0; border: 1px solid var(--line); }

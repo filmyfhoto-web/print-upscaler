@@ -2,7 +2,7 @@ import { loadConfig } from './config';
 import { createPool, migrate } from './db';
 import { createApp } from './app';
 import { ensureAdmin, resetAdminPassword } from './auth';
-import { ensureMattingModel, ensureUpscaleModel } from '@natta/engine';
+import { ensureMattingModel, ensureOcrData, ensureUpscaleModel } from '@natta/engine';
 import { createDesignAi } from './ai/design-ai';
 import { createImageProvider } from './ai/image-provider';
 
@@ -27,6 +27,9 @@ async function main() {
   ensureUpscaleModel()
     .then((p) => console.log(`[natta] ขยายภาพด้วย AI (Real-ESRGAN ในเครื่อง): พร้อม — ${p}`))
     .catch((e) => console.warn(`[natta] ขยายภาพด้วย AI: ยังไม่พร้อม (${e instanceof Error ? e.message : e}) — จะลองใหม่เมื่อมีการใช้งาน`));
+  ensureOcrData()
+    .then(() => console.log('[natta] อ่านข้อความในภาพ (Tesseract ไทย/อังกฤษ ในเครื่อง): พร้อม'))
+    .catch((e) => console.warn(`[natta] อ่านข้อความในภาพ: ยังไม่พร้อม (${e instanceof Error ? e.message : e}) — จะลองใหม่เมื่อมีการใช้งาน`));
 
   const { app } = createApp({ cfg, db, ai, images });
   const server = app.listen(cfg.port, () => console.log(`[natta] API พร้อมใช้งานที่ http://localhost:${cfg.port}/api`));

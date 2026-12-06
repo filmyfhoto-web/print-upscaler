@@ -16,6 +16,7 @@ const api = {
     const out: Uint8Array = await ipcRenderer.invoke('image:process', data, ops);
     return out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength);
   },
+  analyzeText: (data: ArrayBuffer, rect?: { x: number; y: number; width: number; height: number }) => ipcRenderer.invoke('image:text', data, rect),
   parseFont: (data: ArrayBuffer) => ipcRenderer.invoke('font:parse', data),
   onMenu: (cb: (action: string) => void) => {
     const h = (_e: unknown, a: string) => cb(a);

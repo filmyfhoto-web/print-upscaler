@@ -505,6 +505,13 @@ function ImageSection({ layer }: { layer: ImageLayer }) {
             ตั้งภาพอื่นเป็นพื้นหลัง
           </button>
         </div>
+        <button
+          className="btn small"
+          title="ข้อความในภาพแตก/เบลอ หรือ AI ขยายแล้วเพี้ยน — แทนด้วยตัวอักษรจริง คมทุกขนาดและถูกต้องทุกตัว"
+          onClick={() => useApp.getState().openDialog('textReplace', { layerId: layer.id })}
+        >
+          Aa แทนข้อความในภาพด้วยตัวอักษรจริง
+        </button>
       </Section>
       <Section title="ปรับแสงและสี (แก้ไขย้อนกลับได้)">
         {(['brightness', 'contrast', 'saturation'] as const).map((k) => (

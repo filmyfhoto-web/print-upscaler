@@ -9,7 +9,7 @@
 import { app, BrowserWindow, Menu, dialog, ipcMain, shell, type MenuItemConstructorOptions } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs/promises';
-import { stitchTiles, encodeRaster, buildRasterPdf, applyOps, validateIcc, parseFont, weightFromSubfamily, detectFileType, setModelDir, type ImageOp } from '@natta/engine';
+import { stitchTiles, encodeRaster, buildRasterPdf, applyOps, validateIcc, parseFont, weightFromSubfamily, detectFileType, setModelDir, analyzeTextRegion, detectTextRegions, type ImageOp } from '@natta/engine';
 
 const isMac = process.platform === 'darwin';
 const MAX_PROJECT_BYTES = 1024 * 1024 * 1024; // 1 GB
@@ -282,6 +282,15 @@ function registerIpc() {
     if (!Array.isArray(ops) || ops.length === 0 || ops.length > 10) throw new Error('คำสั่งปรับภาพไม่ถูกต้อง');
     const r = await applyOps(buf, ops);
     return r.data;
+  });
+
+  ipcMain.handle('image:text', async (_e, data: ArrayBuffer, rect?: { x: number; y: number; width: number; height: number }) => {
+    const buf = toBuf(data);
+    const t = detectFileType(buf);
+    if (!t || t.kind !== 'image' || t.mime === 'image/svg+xml') throw new Error('ไฟล์ภาพไม่รองรับ');
+    const ok = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+    if (rect && !(ok(rect.x) && ok(rect.y) && ok(rect.width) && ok(rect.height))) throw new Error('กรอบไม่ถูกต้อง');
+    return rect ? [await analyzeTextRegion(buf, rect)] : detectTextRegions(buf);
   });
 
   ipcMain.handle('font:parse', async (_e, data: ArrayBuffer) => {

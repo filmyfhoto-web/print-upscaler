@@ -1,5 +1,6 @@
 import { connectionErrorMessage, serverReachable } from './net-error';
 import type {
+  TextRegionInfo,
   AssetInfo,
   AssetKind,
   LoginResponse,
@@ -250,6 +251,10 @@ class ApiClient {
 
   async aiImageEdit(body: { assetId: string; mode: 'inpaint' | 'outpaint'; prompt: string; mask?: string; extend?: { top: number; right: number; bottom: number; left: number }; preserveOriginal: boolean }): Promise<AssetInfo> {
     return (await this.json<{ asset: AssetInfo }>('/ai/image-edit', 'POST', body)).asset;
+  }
+
+  async imageText(assetId: string, rect?: { x: number; y: number; width: number; height: number }): Promise<TextRegionInfo[]> {
+    return (await this.json<{ regions: TextRegionInfo[] }>('/image/text', 'POST', { assetId, rect })).regions;
   }
 
   async processImage(assetId: string, ops: ImageProcessOp[], name?: string): Promise<AssetInfo> {
