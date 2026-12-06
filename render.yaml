@@ -31,13 +31,9 @@ services:
       - key: CORS_ORIGINS
         sync: false # ใส่ URL ของ natta-studio-web เช่น https://natta-studio-web.onrender.com
       - key: LAYOUT_PROVIDER
-        value: openai # ใช้ GPT จัดเลย์เอาต์ (เปลี่ยนเป็น claude ได้ถ้าใส่ ANTHROPIC_API_KEY)
+        value: openai # ใช้ GPT จัดเลย์เอาต์ (ถ้าต้องการใช้ Claude: เพิ่ม ANTHROPIC_API_KEY เองในหน้า Environment แล้วเปลี่ยนค่านี้เป็น claude)
       - key: OPENAI_LAYOUT_MODEL
         value: gpt-6.2-sol
-      - key: ANTHROPIC_API_KEY
-        sync: false
-      - key: CLAUDE_MODEL
-        value: claude-opus-5-5
       - key: IMAGE_PROVIDER
         value: openai
       - key: OPENAI_API_KEY
