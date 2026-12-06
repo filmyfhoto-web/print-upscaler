@@ -6,12 +6,11 @@
  *   มีเพียงพิกเซลขอบที่โปร่งแสง (เส้นผม) ที่แก้สีให้เป็นสีของตัวคนรอบ ๆ เพื่อไม่ให้มีขอบสีฉากเก่าเวลาวางบนฉากใหม่
  * - ไฟล์โมเดลดาวน์โหลดจาก Hugging Face ครั้งแรกที่ใช้ (หรือตอน build) แล้วตรวจ SHA-256 ก่อนใช้งานเสมอ
  */
-import fs from 'node:fs';
-import path from 'node:path';
-import crypto from 'node:crypto';
 import sharp from 'sharp';
+import { ensureModel, modelPath, sessionLoader, type ModelSpec } from './models';
 
-export const MODNET_MODEL = {
+export const MODNET_MODEL: ModelSpec & { fileName: string } = {
+  id: 'modnet',
   name: 'MODNet portrait matting (Xenova/modnet, Apache-2.0)',
   // ตรึง revision เพื่อให้ได้ไฟล์เดิมทุกครั้ง
   url: 'https://huggingface.co/Xenova/modnet/resolve/fa2fa546052fba4c08921230a26cc69a333fca12/onnx/model.onnx',
@@ -20,70 +19,16 @@ export const MODNET_MODEL = {
   fileName: 'modnet.onnx',
 };
 
-let modelDir = process.env.NATTA_MODEL_DIR || path.resolve(process.cwd(), 'models');
-
-/** ตั้งโฟลเดอร์เก็บไฟล์โมเดล (เซิร์ฟเวอร์: env NATTA_MODEL_DIR, แอปเดสก์ท็อป: โฟลเดอร์ userData) */
-export function setModelDir(dir: string) {
-  modelDir = dir;
-  session = null;
-}
-
 export function mattingModelPath() {
-  return path.join(modelDir, MODNET_MODEL.fileName);
+  return modelPath(MODNET_MODEL);
 }
-
-async function sha256File(p: string): Promise<string> {
-  const h = crypto.createHash('sha256');
-  await new Promise<void>((resolve, reject) => {
-    fs.createReadStream(p).on('data', (d) => h.update(d)).on('error', reject).on('end', () => resolve());
-  });
-  return h.digest('hex');
-}
-
-let downloading: Promise<string> | null = null;
 
 /** ให้แน่ใจว่ามีไฟล์โมเดลที่ถูกต้อง (ดาวน์โหลด + ตรวจ SHA-256 ถ้ายังไม่มี) คืน path ของไฟล์ */
 export function ensureMattingModel(): Promise<string> {
-  const p = mattingModelPath();
-  if (!downloading) {
-    downloading = (async () => {
-      if (fs.existsSync(p) && fs.statSync(p).size === MODNET_MODEL.bytes && (await sha256File(p)) === MODNET_MODEL.sha256) return p;
-      fs.mkdirSync(path.dirname(p), { recursive: true });
-      const res = await fetch(MODNET_MODEL.url, { redirect: 'follow' });
-      if (!res.ok || !res.body) throw new Error(`ดาวน์โหลดโมเดลตัดฉากไม่สำเร็จ (HTTP ${res.status})`);
-      const tmp = `${p}.${process.pid}.download`;
-      const buf = Buffer.from(await res.arrayBuffer());
-      const sum = crypto.createHash('sha256').update(buf).digest('hex');
-      if (sum !== MODNET_MODEL.sha256) throw new Error('ไฟล์โมเดลตัดฉากที่ดาวน์โหลดไม่ตรงกับค่า SHA-256 ที่กำหนด — ไม่ใช้งานไฟล์นี้');
-      fs.writeFileSync(tmp, buf);
-      fs.renameSync(tmp, p);
-      return p;
-    })().catch((e) => {
-      downloading = null;
-      throw e;
-    });
-  }
-  return downloading;
+  return ensureModel(MODNET_MODEL);
 }
 
-type OrtModule = typeof import('onnxruntime-node');
-type Session = import('onnxruntime-node').InferenceSession;
-let session: Promise<{ ort: OrtModule; sess: Session }> | null = null;
-
-function getSession() {
-  if (!session) {
-    session = (async () => {
-      const file = await ensureMattingModel();
-      const ort = (await import('onnxruntime-node')) as OrtModule;
-      const sess = await ort.InferenceSession.create(file, { graphOptimizationLevel: 'all' });
-      return { ort, sess };
-    })().catch((e) => {
-      session = null;
-      throw e;
-    });
-  }
-  return session;
-}
+const getSession = sessionLoader(MODNET_MODEL);
 
 /** ขนาดภาพที่ส่งเข้าโมเดล: ด้านสั้น ~512 px และหาร 32 ลงตัว */
 export function modnetInputSize(width: number, height: number, shortSide = 512): { width: number; height: number } {
@@ -128,8 +73,15 @@ async function weightedBlur(rgb: Buffer, weight: Uint8Array, width: number, heig
   }
   // เบลอสีกับน้ำหนักแยกกัน (ภาพ 3 ช่อง/1 ช่อง ไม่มี alpha — sharp จะไม่ premultiply)
   const [bc, bw] = await Promise.all([
-    sharp(colw, { raw: { width, height, channels: 3 } }).blur(sigma).raw().toBuffer(),
-    sharp(Buffer.from(weight.buffer, weight.byteOffset, n), { raw: { width, height, channels: 1 } }).blur(sigma).extractChannel(0).raw().toBuffer(),
+    sharp(colw, { raw: { width, height, channels: 3 } })
+      .blur(sigma)
+      .raw()
+      .toBuffer(),
+    sharp(Buffer.from(weight.buffer, weight.byteOffset, n), { raw: { width, height, channels: 1 } })
+      .blur(sigma)
+      .extractChannel(0)
+      .raw()
+      .toBuffer(),
   ]);
   return { color: bc, density: bw };
 }
@@ -172,5 +124,7 @@ export async function removeBackgroundAi(input: Buffer): Promise<Buffer> {
   const { width, height } = info;
   const alpha = await personMatte(rgb, width, height);
   const rgba = await composeCutout(rgb, alpha, width, height);
-  return sharp(rgba, { raw: { width, height, channels: 4 } }).png().toBuffer();
+  return sharp(rgba, { raw: { width, height, channels: 4 } })
+    .png()
+    .toBuffer();
 }

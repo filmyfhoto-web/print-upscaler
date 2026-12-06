@@ -34,6 +34,7 @@ export type DialogName =
   | 'shortcuts'
   | 'about'
   | 'idPhoto'
+  | 'upscale'
   | null;
 
 export type RightPanel = 'properties' | 'layers' | 'ai' | 'library' | 'job';

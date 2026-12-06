@@ -8,3 +8,4 @@ export * from './project-file';
 export * from './api';
 export * from './modules';
 export * from './idphoto';
+export * from './upscale';

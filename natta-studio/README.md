@@ -29,8 +29,9 @@
 | ข้อมูลงาน: ลูกค้า / เลขที่งานอัตโนมัติ / สถานะ, คลังโลโก้-รูป-ฟอนต์, สิทธิ์ Admin/Employee | ✅ | ต้องเข้าสู่ระบบเซิร์ฟเวอร์ |
 | เทมเพลต 11 หมวด + บันทึกเทมเพลตเอง | ✅ | |
 | ปรับภาพไม่ใช้ AI: เพิ่มความคม, ลดนอยส์, ปรับแสงอัตโนมัติ, ปรับสี, ขยายพื้นหลัง (สะท้อนขอบ) | ✅ | |
-| ขยายความละเอียด | ✅ แบบคำนวณ (Lanczos) | **ไม่ใช่ AI upscale** — ไม่สร้างรายละเอียดใหม่ ใบหน้าไม่ถูกเปลี่ยน |
+| ขยายความละเอียดแบบคำนวณ (Lanczos) | ✅ | ไม่สร้างรายละเอียดใหม่ ใบหน้าไม่ถูกเปลี่ยน (มีแบบ AI แยกด้านล่าง) |
 | ลบพื้นหลัง (ไม่ใช้ AI) | ⚠️ จำกัด | ใช้ได้ดีกับพื้นหลังสีเรียบต่อเนื่องจากขอบภาพ (เช่น ฉากถ่ายรูป) — ไม่เหมาะกับพื้นหลังซับซ้อน |
+| ขยายภาพด้วย AI (Real-ESRGAN ในเครื่อง) | ✅ สูงสุด ×4 | ไม่ส่งรูปออกภายนอก ไม่มีค่าใช้จ่าย ปรับความแรงได้ (ภาพบุคคลจำกัด 60%) เทียบก่อน/หลัง — AI เติมรายละเอียดเอง ไม่ใช่รายละเอียดจริงของภาพ |
 | AI ตัดคนออกจากฉาก (MODNet ในเครื่อง) | ✅ ภาพบุคคล | รันบนเครื่อง/เซิร์ฟเวอร์ ไม่ส่งรูปออกภายนอก ไม่มีค่าใช้จ่าย พิกเซลใบหน้าเดิม 100% — ไม่เหมาะกับภาพสินค้า; macOS เฉพาะ Apple Silicon |
 | โหมดรักษาภาพบุคคลต้นฉบับ | ✅ | ภาพที่ตั้งค่านี้: ห้าม AI แก้เนื้อภาพ, outpaint จะวางพิกเซลต้นฉบับทับคืน 100% |
 | AI ออกแบบเลย์เอาต์ (**GPT หรือ Claude** เลือกได้ด้วย `LAYOUT_PROVIDER`) — prompt ไทย, รูป/โลโก้/ภาพอ้างอิง, หน่วย, แนว, โทนสี, หลายแบบ → JSON ตรวจ schema → เลเยอร์จริง | ✅ GPT ทดสอบกับ API จริงแล้ว | ป้ายไวนิล 240×120 ซม. 3 แบบ ~50 วินาที ~$0.15 ข้อความลูกค้าครบทุกตัวอักษร · Claude ยังไม่ได้ทดสอบกับ API จริง · ภาพตัวอย่างเล็กในแถบ AI บางครั้งข้อความล้นกรอบ (ในเอดิเตอร์ถูกต้อง) |
@@ -121,6 +122,7 @@ npm run dist:linux    # บน Linux  → *.AppImage
 | `MAX_UPLOAD_MB` | 60 | ขนาดไฟล์อัปโหลดสูงสุด |
 | `DISABLED_MODULES` | ว่าง | Feature Flags: id โมดูลที่ซ่อนจากเมนู คั่นด้วย `,` (ดู `packages/shared/src/modules.ts`) |
 | `NATTA_MODEL_DIR` | `./models` | โฟลเดอร์เก็บไฟล์โมเดล AI ตัดคน (ดาวน์โหลดอัตโนมัติ ~26 MB ตรวจ SHA-256) |
+| `NATTA_AI_UPSCALE_MAX_MP` | 4 | ขนาดภาพต้นฉบับสูงสุด (ล้านพิกเซล) ที่ขยายด้วย AI ได้ — ใช้หน่วยความจำ ~50 MB ต่อ 1 ล้านพิกเซล |
 | `NATTA_SKIP_MODEL_FETCH` | ว่าง | `1` = ไม่ดาวน์โหลดโมเดลตอน build (จะดาวน์โหลดตอนเริ่มเซิร์ฟเวอร์/ใช้ครั้งแรกแทน) |
 | `ADMIN_RESET_PASSWORD` | ว่าง | ใส่ `true` ชั่วคราวเมื่อลืมรหัส admin: ตอนเริ่มเซิร์ฟเวอร์จะตั้งรหัสของ `ADMIN_USERNAME` เป็น `ADMIN_PASSWORD` — เข้าได้แล้วให้ลบออก |
 
@@ -150,4 +152,4 @@ NATTA AI DESIGN STUDIO is a Thai-language print design app (Electron desktop + w
 - **Export.** Tiled rendering for very large prints. PNG/JPG/TIFF with embedded DPI. Real CMYK conversion via libvips/LittleCMS: a generic profile by default, or a supplied ICC. Raster PDF with trim and bleed boxes. SVG with vector text and shapes.
 - **AI.** GPT or Claude (selectable via `LAYOUT_PROVIDER`) generates layouts as schema-validated JSON that become real layers. A swappable image provider (OpenAI/Gemini) makes text-free backgrounds and inpaint/outpaint, with a "preserve original person" mode.
 - **Spending limits.** Daily, monthly and per-user AI caps.
-- **Honest status.** The AI features are implemented and covered by tests with test doubles, but have **not yet been exercised against the live APIs**. Upscaling is Lanczos (non-generative). Background removal only handles flat backdrops. Windows/macOS installers are built by CI and are unsigned.
+- **Honest status.** The AI features are implemented and covered by tests with test doubles, but have **not yet been exercised against the live APIs**. Upscaling: Lanczos, or local AI (Real-ESRGAN General x4v3 via onnxruntime, adjustable strength, capped at 60% for photos marked preserveOriginal). Background removal: local MODNet person matting, or flat-backdrop removal. Windows/macOS installers are built by CI and are unsigned.

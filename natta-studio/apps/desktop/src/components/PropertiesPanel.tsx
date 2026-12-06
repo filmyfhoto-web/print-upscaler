@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { Layer, TextLayer, ShapeLayer, ImageLayer, TextStroke, Shadow, ImageAdjust } from '@natta/shared';
-import { effectiveDpi, findOrphanMarks, normalizeThai, formatLength } from '@natta/shared';
+import type { Layer, TextLayer, ShapeLayer, ImageLayer, TextStroke, Shadow, ImageAdjust, ImageProcessOp } from '@natta/shared';
+import { effectiveDpi, findOrphanMarks, normalizeThai, formatLength, scaleForTargetDpi, upscaledSize, maxUpscaleStrength, clampUpscaleStrength, defaultUpscaleStrength } from '@natta/shared';
 import { useEditor } from '../hooks';
 import { fonts } from '../editor/fonts';
 import { Field, NumberInput, ColorInput, FillEditor, Section } from './ui';
@@ -359,9 +359,79 @@ function ShapeSection({ layer }: { layer: ShapeLayer }) {
   );
 }
 
+/** ขยายภาพ: AI (Real-ESRGAN ในเครื่อง) หรือคำนวณ (Lanczos) — เลือกอัตราขยายเองหรือให้ได้ DPI ของงาน */
+function UpscaleSection({ layer, dpi, run }: { layer: ImageLayer; dpi: number; run: (label: string, ops: ImageProcessOp[]) => Promise<unknown> | void }) {
+  const { ed } = useEditor();
+  const [method, setMethod] = useState<'ai' | 'lanczos'>('ai');
+  const [choice, setChoice] = useState<'auto' | number>('auto');
+  const [strength, setStrength] = useState(() => defaultUpscaleStrength(layer.preserveOriginal));
+  if (!ed) return null;
+  const docDpi = ed.doc.size.dpi;
+  const auto = scaleForTargetDpi(dpi, docDpi);
+  const scale = choice === 'auto' ? auto : choice;
+  const out = upscaledSize(layer.naturalWidth, layer.naturalHeight, scale);
+  const maxS = maxUpscaleStrength(layer.preserveOriginal);
+  const k = clampUpscaleStrength(strength, layer.preserveOriginal);
+  const label = method === 'ai' ? `กำลังขยายภาพด้วย AI ×${scale}…` : `กำลังขยายภาพ ×${scale}…`;
+  return (
+    <Section title="ขยายภาพ (เพิ่มความละเอียด)" defaultOpen={dpi < docDpi}>
+      <div className="muted small">
+        ตอนนี้ {dpi} DPI บนงาน · งานตั้งไว้ {docDpi} DPI
+      </div>
+      <Field label="วิธีขยาย">
+        <div className="seg">
+          <button className={method === 'ai' ? 'on' : ''} onClick={() => setMethod('ai')}>
+            AI (แนะนำ)
+          </button>
+          <button className={method === 'lanczos' ? 'on' : ''} onClick={() => setMethod('lanczos')}>
+            คำนวณ (Lanczos)
+          </button>
+        </div>
+      </Field>
+      <Field label="อัตราขยาย">
+        <select value={String(choice)} onChange={(e) => setChoice(e.target.value === 'auto' ? 'auto' : Number(e.target.value))}>
+          <option value="auto">{auto > 1 ? `ให้ได้ ${docDpi} DPI (×${auto})` : `ละเอียดพอแล้ว (${docDpi} DPI)`}</option>
+          {[1.5, 2, 3, 4].map((f) => (
+            <option key={f} value={f}>
+              ×{f}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <div className="muted small">
+        ผลลัพธ์ {out.width}×{out.height} px ≈ {Math.round(dpi * scale)} DPI
+        {choice === 'auto' && auto >= 4 && Math.round(dpi * 4) < docDpi && ' — ภาพเล็กมาก ขยายสูงสุด ×4 ยังไม่ถึง DPI ของงาน'}
+      </div>
+      {method === 'ai' && (
+        <>
+          <Field label={`ความแรง AI: ${Math.round(k * 100)}%`} hint="ต่ำ = ใกล้ภาพเดิม (นุ่ม) · สูง = คมขึ้น แต่ AI เติมรายละเอียดมากขึ้น">
+            <input type="range" min={0} max={Math.round(maxS * 100)} value={Math.round(k * 100)} onChange={(e) => setStrength(Number(e.target.value) / 100)} />
+          </Field>
+          {layer.preserveOriginal && (
+            <div className="warn-text small">ภาพนี้ตั้งเป็น "รักษาภาพบุคคลต้นฉบับ" — จำกัดความแรง AI ไม่เกิน {Math.round(maxS * 100)}% เพื่อไม่ให้ใบหน้าเปลี่ยน</div>
+          )}
+        </>
+      )}
+      <div className="row">
+        <button
+          className="btn small primary"
+          disabled={scale <= 1}
+          onClick={() => void run(label, method === 'ai' ? [{ op: 'upscaleAi', scale, strength: k }] : [{ op: 'upscale', factor: scale }])}
+        >
+          ขยายภาพ
+        </button>
+      </div>
+      <div className="muted small">
+        {method === 'ai'
+          ? 'AI (Real-ESRGAN) รันในเครื่อง/เซิร์ฟเวอร์ของร้าน ไม่ส่งรูปออกภายนอก ไม่มีค่าใช้จ่าย — AI เติมรายละเอียดที่ไม่มีในภาพเดิม ตรวจผลก่อนพิมพ์ (Ctrl+Z ย้อนได้) · ภาพเกิน 4 ล้านพิกเซลให้ใช้แบบคำนวณ'
+          : 'ขยายแบบคำนวณ ไม่สร้างรายละเอียดใหม่ ใบหน้าไม่เปลี่ยน แต่ภาพจะนุ่มลง'}
+      </div>
+    </Section>
+  );
+}
+
 function ImageSection({ layer }: { layer: ImageLayer }) {
   const { ed } = useEditor();
-  const [upFactor, setUpFactor] = useState(2);
   const [tol, setTol] = useState(30);
   const [ext, setExt] = useState({ top: 0, right: 0, bottom: 0, left: 0, mode: 'mirror' as 'mirror' | 'edge' | 'blur' | 'color' });
   const [aiPrompt, setAiPrompt] = useState('');
@@ -439,7 +509,8 @@ function ImageSection({ layer }: { layer: ImageLayer }) {
           </button>
         </div>
       </Section>
-      <Section title="ประมวลผลภาพ (ไม่ใช้ AI — ไม่เปลี่ยนใบหน้า)" defaultOpen={false}>
+      <UpscaleSection layer={layer} dpi={dpi} run={run} />
+      <Section title="ประมวลผลภาพ (ทำในเครื่อง — ไม่เปลี่ยนใบหน้า)" defaultOpen={false}>
         <p className="muted small">สร้างไฟล์ภาพใหม่แทนที่ภาพเดิมบนงาน (ย้อนกลับได้ด้วย Ctrl+Z)</p>
         <div className="row">
           <button className="btn small" onClick={() => void run('กำลังเพิ่มความคมชัด…', [{ op: 'sharpen', sigma: 1, amount: 1 }])}>
@@ -452,19 +523,6 @@ function ImageSection({ layer }: { layer: ImageLayer }) {
             ปรับแสงอัตโนมัติ
           </button>
         </div>
-        <div className="row">
-          <select value={upFactor} onChange={(e) => setUpFactor(Number(e.target.value))}>
-            {[1.5, 2, 3, 4].map((f) => (
-              <option key={f} value={f}>
-                ×{f}
-              </option>
-            ))}
-          </select>
-          <button className="btn small" onClick={() => void run('กำลังขยายภาพ…', [{ op: 'upscale', factor: upFactor }])}>
-            ขยายความละเอียด (Lanczos)
-          </button>
-        </div>
-        <div className="muted small">การขยายเป็นแบบคำนวณ (ไม่สร้างรายละเอียดใหม่) ใบหน้าบุคคลไม่ถูกเปลี่ยน</div>
         <div className="row">
           <span className="muted small">ความคลาดเคลื่อนสี</span>
           <NumberInput value={tol} min={1} max={200} digits={0} onChange={setTol} />

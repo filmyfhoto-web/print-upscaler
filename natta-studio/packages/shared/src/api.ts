@@ -82,6 +82,7 @@ export interface ImageProcessOp {
     | 'denoise'
     | 'adjust'
     | 'upscale'
+    | 'upscaleAi'
     | 'removeBackgroundColor'
     | 'removeBackgroundAi'
     | 'extendCanvas'

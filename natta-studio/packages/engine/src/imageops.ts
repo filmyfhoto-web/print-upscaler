@@ -1,10 +1,11 @@
 import sharp from 'sharp';
 import { removeBackgroundAi } from './matting';
+import { upscaleAi } from './superres';
 
 /**
- * การปรับแต่งภาพแบบไม่ใช้ Generative AI
- * ทุกฟังก์ชันทำงานกับพิกเซลต้นฉบับโดยตรง ไม่สร้างใบหน้า/รายละเอียดขึ้นใหม่
- * จึงใช้กับ "โหมดรักษาภาพบุคคลต้นฉบับ" ได้
+ * การปรับแต่งภาพ (ทำในเครื่อง/เซิร์ฟเวอร์ ไม่ส่งภาพออกภายนอก)
+ * ทุกฟังก์ชันทำงานกับพิกเซลต้นฉบับโดยตรง ไม่สร้างใบหน้า/รายละเอียดขึ้นใหม่ จึงใช้กับ "โหมดรักษาภาพบุคคลต้นฉบับ" ได้
+ * ยกเว้น `upscaleAi` ที่ AI เติมรายละเอียดเพิ่ม (ควบคุมด้วยค่า strength ผสมกับ Lanczos)
  */
 
 export type ImageOp =
@@ -13,6 +14,8 @@ export type ImageOp =
   | { op: 'adjust'; brightness?: number; saturation?: number; contrast?: number; gamma?: number; hue?: number }
   | { op: 'autoLevels' }
   | { op: 'upscale'; factor: number }
+  /** ขยายด้วย AI (Real-ESRGAN ในเครื่อง) scale 1–4, strength 0–1 ผสมกับ Lanczos */
+  | { op: 'upscaleAi'; scale: number; strength?: number }
   | { op: 'removeBackgroundColor'; tolerance?: number; feather?: number }
   /** ตัดคนออกจากฉากด้วยโมเดล MODNet ในเครื่อง (ไม่สร้างพิกเซลใหม่) */
   | { op: 'removeBackgroundAi' }
@@ -68,6 +71,12 @@ async function applyOne(buf: Buffer, op: ImageOp): Promise<Buffer> {
         .sharpen({ sigma: 0.5 + f * 0.25, m1: 0.5, m2: 1.5 })
         .png()
         .toBuffer();
+    }
+    case 'upscaleAi': {
+      const m = await img.metadata();
+      const s = clamp(op.scale, 1, 4);
+      if ((m.width ?? 0) * s * (m.height ?? 0) * s > MAX_OUTPUT_PIXELS) throw new Error('ขนาดหลังขยายใหญ่เกินไป');
+      return upscaleAi(buf, { scale: s, strength: op.strength });
     }
     case 'removeBackgroundAi':
       return removeBackgroundAi(buf);

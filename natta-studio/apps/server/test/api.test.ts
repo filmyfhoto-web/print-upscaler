@@ -340,6 +340,17 @@ describe('image processing & print export', () => {
     expect(a(192, 200)).toBeGreaterThan(235); // ใบหน้า → ทึบ
   }, 60_000);
 
+  it.skipIf(!fs.existsSync(path.resolve(__dirname, '../../../models/realesrgan-general-x4v3/real_esrgan_general_x4v3.onnx')))('upscales with the local AI model via /api/image/process', async () => {
+    const img = await sharp(fs.readFileSync(path.resolve(__dirname, '../../../packages/engine/test/fixtures/portrait-fictional.jpg'))).resize(80, 120).png().toBuffer();
+    const up = await request(app).post('/api/assets').set('Authorization', `Bearer ${empToken}`).field('kind', 'image').attach('file', img, 'small.png');
+    expect(up.status).toBe(201);
+    const r = await request(app).post('/api/image/process').set('Authorization', `Bearer ${empToken}`).send({ assetId: up.body.asset.id, ops: [{ op: 'upscaleAi', scale: 3, strength: 0.7 }] });
+    expect(r.status).toBe(201);
+    expect([r.body.asset.width, r.body.asset.height]).toEqual([240, 360]);
+    const bad = await request(app).post('/api/image/process').set('Authorization', `Bearer ${empToken}`).send({ assetId: up.body.asset.id, ops: [{ op: 'upscaleAi', scale: 8 }] });
+    expect(bad.status).toBe(400);
+  }, 60_000);
+
   it('stitches tiles server-side into CMYK JPEG and print PDF', async () => {
     const t1 = await png(100, 100, '#ff0000');
     const t2 = await png(50, 100, '#0000ff');

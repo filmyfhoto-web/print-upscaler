@@ -2,7 +2,7 @@ import { loadConfig } from './config';
 import { createPool, migrate } from './db';
 import { createApp } from './app';
 import { ensureAdmin, resetAdminPassword } from './auth';
-import { ensureMattingModel } from '@natta/engine';
+import { ensureMattingModel, ensureUpscaleModel } from '@natta/engine';
 import { createDesignAi } from './ai/design-ai';
 import { createImageProvider } from './ai/image-provider';
 
@@ -24,10 +24,14 @@ async function main() {
   ensureMattingModel()
     .then((p) => console.log(`[natta] ตัดฉากด้วย AI (MODNet ในเครื่อง): พร้อม — ${p}`))
     .catch((e) => console.warn(`[natta] ตัดฉากด้วย AI: ยังไม่พร้อม (${e instanceof Error ? e.message : e}) — จะลองใหม่เมื่อมีการใช้งาน`));
+  ensureUpscaleModel()
+    .then((p) => console.log(`[natta] ขยายภาพด้วย AI (Real-ESRGAN ในเครื่อง): พร้อม — ${p}`))
+    .catch((e) => console.warn(`[natta] ขยายภาพด้วย AI: ยังไม่พร้อม (${e instanceof Error ? e.message : e}) — จะลองใหม่เมื่อมีการใช้งาน`));
 
   const { app } = createApp({ cfg, db, ai, images });
   const server = app.listen(cfg.port, () => console.log(`[natta] API พร้อมใช้งานที่ http://localhost:${cfg.port}/api`));
-  server.requestTimeout = 10 * 60_000;
+  // ขยายภาพด้วย AI บนเซิร์ฟเวอร์ CPU น้อยอาจใช้หลายนาที
+  server.requestTimeout = 30 * 60_000;
 
   const shutdown = () => {
     server.close(() => db.end().then(() => process.exit(0)));
