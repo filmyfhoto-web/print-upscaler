@@ -117,6 +117,9 @@ export class EditorController {
   // ------------------------------------------------------------------
   // ติดตั้งแคนวาส
   // ------------------------------------------------------------------
+  /** เลเยอร์ที่จะเลือกให้ทันทีหลังแคนวาสพร้อม (เช่น รูปที่เปิดจาก Photo Studio) */
+  pendingSelect: string[] | null = null;
+
   async mount(el: HTMLCanvasElement, container: HTMLElement): Promise<void> {
     this.container = container;
     const canvas = new NattaCanvas(
@@ -152,6 +155,10 @@ export class EditorController {
     this.fit();
     this.undoStack = [JSON.stringify(this.doc)];
     this.redoStack = [];
+    if (this.pendingSelect) {
+      this.select(this.pendingSelect);
+      this.pendingSelect = null;
+    }
     this.emit();
   }
 

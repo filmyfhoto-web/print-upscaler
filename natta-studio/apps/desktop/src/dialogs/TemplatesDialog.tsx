@@ -16,8 +16,8 @@ interface Item {
 }
 
 export function TemplatesDialog() {
-  const { closeDialog, openTab, user } = useApp();
-  const [cat, setCat] = useState<string>('all');
+  const { closeDialog, openTab, user, dialogProps } = useApp();
+  const [cat, setCat] = useState<string>(typeof dialogProps.category === 'string' ? dialogProps.category : 'all');
   const [custom, setCustom] = useState<TemplateList['custom']>([]);
   const [previews, setPreviews] = useState<Record<string, string>>({});
 

@@ -6,3 +6,4 @@ export * from './ai-layout';
 export * from './templates';
 export * from './project-file';
 export * from './api';
+export * from './modules';

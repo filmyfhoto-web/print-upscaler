@@ -64,6 +64,11 @@ export function createApp(deps: AppDeps) {
     res.status(dbOk ? 200 : 503).json({ ok: dbOk, service: 'natta-ai-design-studio', version: '0.1.0' });
   });
 
+  // Feature Flags ของโมดูล (ไม่ต้องเข้าสู่ระบบ — ไม่มีข้อมูลลับ)
+  app.get('/api/features', (_req, res) => {
+    res.json({ disabledModules: cfg.disabledModules });
+  });
+
   app.use('/api', authRoutes(ctx));
   app.use('/api', assetRoutes(ctx));
   app.use('/api', projectRoutes(ctx));

@@ -18,6 +18,8 @@ import { ProjectsDialog } from './dialogs/ProjectsDialog';
 import { LoginDialog, SettingsDialog, UsersDialog } from './dialogs/AccountDialogs';
 import { SaveTemplateDialog, ShortcutsDialog, AboutDialog } from './dialogs/MiscDialogs';
 import { fonts } from './editor/fonts';
+import { StudioSidebar, ModuleGrid, useStudioModules } from './components/StudioHome';
+import type { ModuleGroup } from '@natta/shared';
 
 const AUTOSAVE_MS = 60_000;
 
@@ -36,68 +38,86 @@ function Toasts() {
 
 function Welcome() {
   const s = useApp();
+  const modules = useStudioModules();
+  const [group, setGroup] = useState<ModuleGroup | 'all'>('all');
   const [recovery, setRecovery] = useState<Awaited<ReturnType<typeof listRecovery>>>([]);
   useEffect(() => {
-    listRecovery().then(setRecovery).catch(() => setRecovery([]));
+    listRecovery()
+      .then(setRecovery)
+      .catch(() => setRecovery([]));
   }, []);
   return (
-    <div className="welcome">
-      <div className="welcome-card">
-        <div className="logo-mark big">N</div>
-        <h1>NATTA AI DESIGN STUDIO</h1>
-        <p className="muted">ออกแบบงานพิมพ์ ป้ายไวนิล และสื่อสิ่งพิมพ์ — นัฐภรณ์ · NATTA GROUP</p>
-        <div className="welcome-actions">
-          <button className="big-btn primary" onClick={() => s.openDialog('new')}>
-            <span>＋</span>สร้างงานใหม่
-          </button>
-          <button className="big-btn" onClick={() => s.openDialog('templates')}>
-            <span>▦</span>เริ่มจากเทมเพลต
-          </button>
-          <button className="big-btn" onClick={() => void cmd.openFile()}>
-            <span>📂</span>เปิดไฟล์งาน (.natta)
-          </button>
-          <button className="big-btn" onClick={() => s.openDialog(api.loggedIn ? 'projects' : 'login', { then: 'projects' })}>
-            <span>☁</span>งานบนเซิร์ฟเวอร์
-          </button>
-        </div>
-        {recovery.length > 0 && (
-          <div className="recovery">
-            <h3>งานที่ยังไม่ได้บันทึก (กู้คืนได้)</h3>
-            {recovery.map((r) => (
-              <div className="row" key={r.key}>
-                <span>
-                  {r.name} — {new Date(r.savedAt).toLocaleString('th-TH')}
-                </span>
-                <span className="spacer" />
-                <button
-                  className="btn small primary"
-                  onClick={async () => {
-                    try {
-                      const { doc, meta } = await loadProjectText(r.text);
-                      const tab = s.openTab(doc, { meta, filePath: r.filePath });
-                      tab.controller.dirty = true;
+    <div className="studio-home">
+      <StudioSidebar group={group} onGroup={setGroup} modules={modules} />
+      <div className="welcome">
+        <div className="welcome-card">
+          <div className="logo-mark big">N</div>
+          <h1>NATTA AI DESIGN STUDIO</h1>
+          <p className="muted">ออกแบบงานพิมพ์ ป้ายไวนิล และสื่อสิ่งพิมพ์ — นัฐภรณ์ · NATTA GROUP</p>
+          <div className="welcome-actions">
+            <button className="big-btn primary" onClick={() => s.openDialog('new')}>
+              <span>＋</span>สร้างงานใหม่
+            </button>
+            <button className="big-btn" onClick={() => s.openDialog('templates')}>
+              <span>▦</span>เริ่มจากเทมเพลต
+            </button>
+            <button className="big-btn" onClick={() => void cmd.openFile()}>
+              <span>📂</span>เปิดไฟล์งาน (.natta)
+            </button>
+            <button
+              className="big-btn"
+              onClick={() =>
+                s.openDialog(api.loggedIn ? 'projects' : 'login', {
+                  then: 'projects',
+                })
+              }
+            >
+              <span>☁</span>งานบนเซิร์ฟเวอร์
+            </button>
+          </div>
+          {recovery.length > 0 && (
+            <div className="recovery">
+              <h3>งานที่ยังไม่ได้บันทึก (กู้คืนได้)</h3>
+              {recovery.map((r) => (
+                <div className="row" key={r.key}>
+                  <span>
+                    {r.name} — {new Date(r.savedAt).toLocaleString('th-TH')}
+                  </span>
+                  <span className="spacer" />
+                  <button
+                    className="btn small primary"
+                    onClick={async () => {
+                      try {
+                        const { doc, meta } = await loadProjectText(r.text);
+                        const tab = s.openTab(doc, {
+                          meta,
+                          filePath: r.filePath,
+                        });
+                        tab.controller.dirty = true;
+                        await clearRecovery(r.key);
+                        setRecovery(recovery.filter((x) => x.key !== r.key));
+                      } catch (e) {
+                        reportError(e, 'กู้คืนไม่สำเร็จ');
+                      }
+                    }}
+                  >
+                    กู้คืน
+                  </button>
+                  <button
+                    className="btn small"
+                    onClick={async () => {
                       await clearRecovery(r.key);
                       setRecovery(recovery.filter((x) => x.key !== r.key));
-                    } catch (e) {
-                      reportError(e, 'กู้คืนไม่สำเร็จ');
-                    }
-                  }}
-                >
-                  กู้คืน
-                </button>
-                <button
-                  className="btn small"
-                  onClick={async () => {
-                    await clearRecovery(r.key);
-                    setRecovery(recovery.filter((x) => x.key !== r.key));
-                  }}
-                >
-                  ทิ้ง
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
+                    }}
+                  >
+                    ทิ้ง
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          <ModuleGrid group={group} modules={modules} />
+        </div>
       </div>
     </div>
   );
@@ -112,7 +132,11 @@ export function App() {
       useApp.getState().setUser(null);
       useApp.getState().toast('warning', 'หมดเวลาเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่');
     };
-    if (api.token) api.me().then((r) => s.setUser(r.user)).catch(() => undefined);
+    if (api.token)
+      api
+        .me()
+        .then((r) => s.setUser(r.user))
+        .catch(() => undefined);
     void fonts.ensure('Sarabun', 400);
     void fonts.ensure('Sarabun', 600);
     return installShortcuts();
@@ -132,7 +156,10 @@ export function App() {
         saveTemplate: () => useApp.getState().openDialog('saveTemplate'),
         export: () => cmd.exportDialog(),
         templates: () => useApp.getState().openDialog('templates'),
-        projects: () => useApp.getState().openDialog(api.loggedIn ? 'projects' : 'login', { then: 'projects' }),
+        projects: () =>
+          useApp.getState().openDialog(api.loggedIn ? 'projects' : 'login', {
+            then: 'projects',
+          }),
         undo: () => void ed?.undo(),
         redo: () => void ed?.redo(),
         duplicate: () => void ed?.duplicate(),
@@ -170,7 +197,8 @@ export function App() {
           await autosaveTab(tab);
         } catch (e) {
           console.warn('autosave', e);
-          if ((e as { status?: number }).status === 409) useApp.getState().toast('warning', `งาน ${tab.meta.jobNo} ถูกแก้ไขจากเครื่องอื่น — บันทึกอัตโนมัติหยุดไว้ กรุณาบันทึกเป็นไฟล์`);
+          if ((e as { status?: number }).status === 409)
+            useApp.getState().toast('warning', `งาน ${tab.meta.jobNo} ถูกแก้ไขจากเครื่องอื่น — บันทึกอัตโนมัติหยุดไว้ กรุณาบันทึกเป็นไฟล์`);
         }
       }
     }, AUTOSAVE_MS);

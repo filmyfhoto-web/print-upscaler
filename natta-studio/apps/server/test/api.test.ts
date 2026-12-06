@@ -104,6 +104,13 @@ describe('auth & users', () => {
     expect(r.status).toBe(200);
   });
 
+  it('feature flags endpoint is public and reflects DISABLED_MODULES', async () => {
+    const r = await request(app).get('/api/features');
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ disabledModules: [] });
+    expect(loadConfig({ ...process.env, NODE_ENV: 'test', DISABLED_MODULES: 'stamp, unknown' }).disabledModules).toEqual(['stamp']);
+  });
+
   it('rejects bad login and unauthenticated access', async () => {
     expect((await request(app).post('/api/auth/login').send({ username: 'admin', password: 'wrong' })).status).toBe(401);
     expect((await request(app).get('/api/projects')).status).toBe(401);

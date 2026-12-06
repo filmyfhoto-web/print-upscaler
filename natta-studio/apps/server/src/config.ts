@@ -1,3 +1,4 @@
+import { parseModuleList } from '@natta/shared';
 /**
  * ค่าตั้งค่าจากตัวแปรสภาพแวดล้อม — API Key ทั้งหมดอยู่ฝั่ง Backend เท่านั้น
  */
@@ -39,6 +40,8 @@ export interface Config {
   aiMonthlyLimitUsd: number;
   aiPerUserDailyLimitUsd: number;
   maxUploadMb: number;
+  /** Feature Flags: id โมดูลที่ปิด (DISABLED_MODULES=stamp,batch) */
+  disabledModules: string[];
 }
 
 export function loadConfig(env = process.env): Config {
@@ -79,5 +82,6 @@ export function loadConfig(env = process.env): Config {
     aiMonthlyLimitUsd: num('AI_MONTHLY_LIMIT_USD', 300),
     aiPerUserDailyLimitUsd: num('AI_PER_USER_DAILY_LIMIT_USD', 5),
     maxUploadMb: num('MAX_UPLOAD_MB', 60),
+    disabledModules: parseModuleList(env.DISABLED_MODULES),
   };
 }

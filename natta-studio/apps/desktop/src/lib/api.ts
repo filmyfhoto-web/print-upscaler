@@ -99,6 +99,11 @@ class ApiClient {
     return res.json() as Promise<T>;
   }
 
+  /** Feature Flags ของโมดูล (ไม่ต้องเข้าสู่ระบบ) */
+  features() {
+    return this.json<{ disabledModules: string[] }>('/features');
+  }
+
   health() {
     return this.json<{ ok: boolean; version: string }>('/health');
   }
