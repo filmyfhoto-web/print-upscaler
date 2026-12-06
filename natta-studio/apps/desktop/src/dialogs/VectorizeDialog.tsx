@@ -1,19 +1,47 @@
 import { useEffect, useState } from 'react';
-import { buildUpscaledPrintDocument, type ImageLayer, type VectorizeOutput, type VectorizeParams } from '@natta/shared';
+import { applyVectorMode, buildUpscaledPrintDocument, colorsToInk, inkToColors, VECTOR_INK_OPTIONS, VECTOR_MODES, vectorModeOf, type ImageLayer, type VectorizeOutput, type VectorizeParams } from '@natta/shared';
 import { Modal, Field, NumberInput } from '../components/ui';
 import { useApp, reportError } from '../store/app';
 import { useEditor } from '../hooks';
 import { assets, type StoredAsset } from '../lib/assets';
 import { vectorizeAsset } from '../lib/imagetools';
 import { bridge, downloadBlob, pickFile } from '../lib/platform';
+import { openAssetForEditing } from '../commands';
 
 const MAX_FILE_MB = 20;
-const COLOR_OPTIONS = [0, 2, 3, 4, 6, 8, 12, 16];
 const DETAILS: Array<{ id: VectorizeParams['detail']; label: string }> = [
-  { id: 'low', label: 'เรียบ' },
+  { id: 'low', label: 'เส้นเรียบ (เหมือนวาดใหม่)' },
   { id: 'medium', label: 'กลาง' },
-  { id: 'high', label: 'ละเอียด' },
+  { id: 'high', label: 'ตามภาพละเอียด' },
 ];
+/** รูปย่อของแต่ละแบบ (วาดเอง ไม่ใช่ภาพตัวอย่างจากที่อื่น) */
+function ModeThumb({ id }: { id: string }) {
+  if (id === 'bw')
+    return (
+      <svg viewBox="0 0 60 40" aria-hidden>
+        <rect width="60" height="40" fill="#fff" />
+        <circle cx="30" cy="20" r="13" fill="none" stroke="#111" strokeWidth="3" />
+        <path d="M23 24l7-11 7 11z" fill="#111" />
+      </svg>
+    );
+  if (id === 'multi')
+    return (
+      <svg viewBox="0 0 60 40" aria-hidden>
+        <rect width="60" height="40" fill="#fff" />
+        <circle cx="22" cy="20" r="11" fill="#F59F00" />
+        <circle cx="36" cy="16" r="9" fill="#E03131" />
+        <circle cx="38" cy="27" r="8" fill="#2F9E44" />
+        <circle cx="26" cy="29" r="6" fill="#3F82C4" />
+      </svg>
+    );
+  return (
+    <svg viewBox="0 0 60 40" aria-hidden>
+      <rect width="60" height="40" fill="#fff" />
+      <rect x="14" y="9" width="22" height="22" rx="6" fill="#3F82C4" />
+      <path d="M30 31l10-20 10 20z" fill="#102A43" />
+    </svg>
+  );
+}
 const LS_KEY = 'natta.vectorize';
 interface Saved extends VectorizeParams {
   widthCm: number;
@@ -176,6 +204,15 @@ export function VectorizeDialog() {
     }
   };
 
+  // ข้อความในโลโก้: เครื่องลากเส้นได้รูปทรงตามภาพ ไม่ได้อ่านเป็นตัวอักษร → ส่งไปเครื่องมือแทนข้อความด้วยตัวอักษรจริง
+  const openTextTool = () => {
+    if (!photo || isSvg) return;
+    const id = layer ? layer.id : openAssetForEditing(photo, photo.name, { preserveOriginal: false, role: 'graphic' });
+    useApp.getState().openDialog('textReplace', { layerId: id });
+  };
+  const mode = vectorModeOf(cfg);
+  const ink = colorsToInk(cfg.colors);
+
   const shown = view === 'after' && current ? current.url : photo?.url;
   const footer = busy ?? (!photo ? 'เลือกโลโก้หรือกราฟิกที่ต้องการแปลง' : isSvg ? 'ภาพนี้เป็นเวกเตอร์ (SVG) อยู่แล้ว' : current ? `ได้ ${current.out.paths} รูปทรง ${current.out.palette.length} สี · ไฟล์ ${Math.max(1, Math.round(current.out.svg.length / 1024))} KB — ซูมดูขอบก่อนใช้งาน` : 'ตั้งค่าแล้วกด "แปลงเป็นเวกเตอร์"');
 
@@ -183,7 +220,7 @@ export function VectorizeDialog() {
     <Modal
       title="แปลงภาพเป็นเวกเตอร์ (SVG)"
       onClose={close}
-      width={940}
+      width={1040}
       footer={
         <>
           <span className="muted small" style={{ marginRight: 'auto' }}>
@@ -250,33 +287,58 @@ export function VectorizeDialog() {
           )}
         </div>
 
-        <div className="idphoto-side">
-          <Field label="จำนวนสี">
-            <div className="seg wrap">
-              {COLOR_OPTIONS.map((c) => (
-                <button key={c} className={cfg.colors === c ? 'on' : ''} onClick={() => set({ colors: c })}>
-                  {c === 0 ? 'อัตโนมัติ' : c}
-                </button>
-              ))}
-            </div>
-          </Field>
-          <Field label="ความละเอียดของเส้น">
-            <div className="seg">
-              {DETAILS.map((d) => (
-                <button key={d.id} className={cfg.detail === d.id ? 'on' : ''} onClick={() => set({ detail: d.id })}>
-                  {d.label}
-                </button>
-              ))}
-            </div>
-          </Field>
-          <label className="check">
-            <input type="checkbox" checked={cfg.removeBackground} onChange={(e) => set({ removeBackground: e.target.checked })} /> ลบพื้นหลัง (สีที่ติดขอบภาพ) ให้โปร่งใส
+        <div className="idphoto-side vec-side">
+          <h4 className="vec-h">แปลงแบบไหน</h4>
+          <div className="vec-modes">
+            {VECTOR_MODES.map((m) => (
+              <button key={m.id} className={`vec-mode${mode === m.id ? ' on' : ''}`} aria-pressed={mode === m.id} onClick={() => set(applyVectorMode(m.id))}>
+                <ModeThumb id={m.id} />
+                <b>{m.title}</b>
+                <small>{m.desc}</small>
+              </button>
+            ))}
+          </div>
+          <h4 className="vec-h">
+            จำนวนสี <span className="muted small">(สีหมึก ไม่นับพื้นหลัง)</span>
+          </h4>
+          <div className="seg pills">
+            {VECTOR_INK_OPTIONS.map((n) => (
+              <button key={n} className={ink === n ? 'on' : ''} onClick={() => set({ colors: inkToColors(n) })}>
+                {n === 0 ? 'อัตโนมัติ' : n}
+              </button>
+            ))}
+          </div>
+          <h4 className="vec-h">ลักษณะเส้น</h4>
+          <div className="seg pills">
+            {DETAILS.map((d) => (
+              <button key={d.id} className={cfg.detail === d.id ? 'on' : ''} onClick={() => set({ detail: d.id })}>
+                {d.label}
+              </button>
+            ))}
+          </div>
+          <label className={`vec-opt${cfg.removeBackground ? ' on' : ''}`}>
+            <input type="checkbox" checked={cfg.removeBackground} onChange={(e) => set({ removeBackground: e.target.checked })} />
+            <span>
+              <b>ตัดพื้นขาวออก</b>
+              <small>ลบสีพื้นที่ติดขอบภาพให้โปร่งใส (พื้นขาวหรือพื้นสีเรียบ)</small>
+            </span>
           </label>
-          <label className="check">
-            <input type="checkbox" checked={cfg.aiPrep} onChange={(e) => set({ aiPrep: e.target.checked })} /> ทำความสะอาดภาพด้วย AI ในเครื่องก่อน (ภาพเล็ก/JPG แตก — ขอบเรียบขึ้น)
+          <label className={`vec-opt${cfg.aiPrep ? ' on' : ''}`}>
+            <input type="checkbox" checked={cfg.aiPrep} onChange={(e) => set({ aiPrep: e.target.checked })} />
+            <span>
+              <b>เกลาภาพให้คมก่อนแปลง (AI ในเครื่อง ฟรี)</b>
+              <small>ภาพเล็ก/JPG แตก ขอบจะเรียบขึ้น — ปรับความคมจากภาพเดิม ไม่ได้วาดโลโก้ใหม่</small>
+            </span>
           </label>
-          <button className="btn primary" disabled={!photo || isSvg || !!busy || !!current} onClick={() => void run()}>
-            {busy ? 'กำลังแปลง…' : current ? 'แปลงแล้ว' : 'แปลงเป็นเวกเตอร์'}
+          <div className="vec-text">
+            <b>ข้อความในโลโก้</b>
+            <small>เครื่องลากเส้นได้ตัวหนังสือเป็นรูปทรงตามภาพ (ไม่ได้อ่านเป็นตัวอักษร) — ถ้าตัวหนังสือในภาพแตกหรือต้องแก้คำ ให้พิมพ์ใหม่เป็นตัวอักษรจริง: ระบบหาตำแหน่งข้อความให้ แล้วพนักงานพิมพ์คำที่ถูกต้อง</small>
+            <button className="btn" disabled={!photo || isSvg || !!busy} onClick={openTextTool}>
+              พิมพ์ข้อความใหม่เป็นตัวอักษรจริง…
+            </button>
+          </div>
+          <button className="btn primary big" disabled={!photo || isSvg || !!busy || !!current} onClick={() => void run()}>
+            {busy ? 'กำลังแปลง…' : current ? 'แปลงแล้ว ✓' : 'แปลงเป็นเวกเตอร์'}
           </button>
           {current && (
             <>
@@ -295,10 +357,7 @@ export function VectorizeDialog() {
             </>
           )}
           <p className="muted small">
-            ลากเส้นในเครื่อง ไม่มีค่าใช้จ่าย ไม่ส่งภาพออกภายนอก · ได้ผลดีกับภาพสีเรียบไม่กี่สี — ภาพถ่าย/ไล่เฉดสีจะออกมาเป็นขั้นสี · ตัวอักษรเล็กที่แตกในภาพเดิมจะได้รูปทรงตามรอยแตก (ไม่ได้อ่านเป็นตัวอักษร) ให้ใช้ "แทนข้อความในภาพด้วยตัวอักษรจริง" กับข้อความ
-          </p>
-          <p className="muted small">
-            ไฟล์ SVG ที่ดาวน์โหลดเป็นเวกเตอร์จริง (สี RGB) — เมื่อวางลงงานแล้วส่งออก PNG/JPG/TIFF/PDF ระบบจะแปลงเป็นภาพตาม DPI ที่เลือก
+            ลากเส้นในเครื่อง ไม่มีค่าใช้จ่าย ไม่ส่งภาพออกภายนอก · ได้ผลดีกับภาพสีเรียบไม่กี่สี — ภาพถ่าย/ไล่เฉดสีจะออกมาเป็นขั้นสี · ไฟล์ SVG เป็นเวกเตอร์จริง (สี RGB) ยังไม่มีไฟล์ .ai / .eps
           </p>
         </div>
       </div>

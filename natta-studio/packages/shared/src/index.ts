@@ -18,3 +18,4 @@ export * from './restore';
 export * from './libraries';
 export * from './prompts';
 export * from './aisign';
+export * from './vectorize';

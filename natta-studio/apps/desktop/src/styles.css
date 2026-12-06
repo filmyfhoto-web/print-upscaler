@@ -530,3 +530,23 @@ label.attach { position: relative; }
 .aisign-thumbs button { flex: 1; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: #eef2f6; cursor: pointer; }
 .aisign-thumbs button.on { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue) inset; }
 .aisign-thumbs img { width: 100%; display: block; }
+
+/* แปลงเวกเตอร์: แปลงแบบไหน */
+.vec-side { gap: 10px; }
+.vec-h { margin: 4px 0 0; font-size: 14px; color: var(--navy); }
+.vec-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.vec-mode { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--ivory); cursor: pointer; text-align: left; transition: border-color .12s, box-shadow .12s; }
+.vec-mode svg { width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); margin-bottom: 4px; }
+.vec-mode b { font-size: 13.5px; }
+.vec-mode small { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+.vec-mode:hover { border-color: var(--blue); }
+.vec-mode.on { border-color: var(--blue); background: var(--blue-soft); box-shadow: 0 0 0 1px var(--blue) inset; }
+.vec-side .seg.pills button { padding: 7px 6px; font-size: 13px; }
+.vec-opt { display: flex; gap: 10px; align-items: flex-start; padding: 9px 11px; border: 1px solid var(--line); border-radius: 12px; background: var(--white); cursor: pointer; }
+.vec-opt.on { border-color: var(--blue); background: var(--blue-soft); }
+.vec-opt input { margin-top: 3px; }
+.vec-opt span { display: flex; flex-direction: column; gap: 2px; }
+.vec-opt b { font-size: 13.5px; }
+.vec-opt small, .vec-text small { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+.vec-text { display: flex; flex-direction: column; gap: 6px; padding: 10px 11px; border: 1px dashed var(--line); border-radius: 12px; background: var(--ivory); }
+.vec-text .btn { align-self: flex-start; }
