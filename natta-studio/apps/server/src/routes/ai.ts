@@ -48,7 +48,7 @@ const ImageOpSchema: z.ZodType<ImageOp> = z.discriminatedUnion('op', [
   z.object({ op: z.literal('adjust'), brightness: z.number().optional(), saturation: z.number().optional(), contrast: z.number().optional(), gamma: z.number().optional(), hue: z.number().optional() }),
   z.object({ op: z.literal('autoLevels') }),
   z.object({ op: z.literal('upscale'), factor: z.number().min(1).max(8) }),
-  z.object({ op: z.literal('upscaleAi'), scale: z.number().min(1).max(4), strength: z.number().min(0).max(1).optional() }),
+  z.object({ op: z.literal('upscaleAi'), scale: z.number().min(1).max(16), strength: z.number().min(0).max(1).optional() }),
   z.object({ op: z.literal('removeBackgroundAi') }),
   z.object({ op: z.literal('removeBackgroundColor'), tolerance: z.number().min(1).max(200).optional(), feather: z.number().min(0).max(10).optional() }),
   z.object({

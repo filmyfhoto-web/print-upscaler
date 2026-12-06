@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Layer, TextLayer, ShapeLayer, ImageLayer, TextStroke, Shadow, ImageAdjust, ImageProcessOp } from '@natta/shared';
-import { effectiveDpi, findOrphanMarks, normalizeThai, formatLength, scaleForTargetDpi, upscaledSize, maxUpscaleStrength, clampUpscaleStrength, defaultUpscaleStrength } from '@natta/shared';
+import { effectiveDpi, findOrphanMarks, normalizeThai, formatLength, scaleForTargetDpi, upscaledSize, maxUpscaleStrength, clampUpscaleStrength, defaultUpscaleStrength, exceedsUpscaleOutput, AI_UPSCALE_MAX_SCALE, AI_UPSCALE_MAX_TOTAL, AI_UPSCALE_MAX_OUTPUT_MP } from '@natta/shared';
 import { useEditor } from '../hooks';
 import { fonts } from '../editor/fonts';
 import { Field, NumberInput, ColorInput, FillEditor, Section } from './ui';
@@ -367,8 +367,12 @@ function UpscaleSection({ layer, dpi, run }: { layer: ImageLayer; dpi: number; r
   const [strength, setStrength] = useState(() => defaultUpscaleStrength(layer.preserveOriginal));
   if (!ed) return null;
   const docDpi = ed.doc.size.dpi;
-  const auto = scaleForTargetDpi(dpi, docDpi);
-  const scale = choice === 'auto' ? auto : choice;
+  // AI: ขยายด้วยโมเดล ×4 แล้วขยายต่อแบบคำนวณได้ถึง ×16 (งานป้าย) · ภาพบุคคลที่รักษาใบหน้า จำกัด ×4 · Lanczos สูงสุด ×8
+  const maxScale = method === 'lanczos' ? 8 : layer.preserveOriginal ? AI_UPSCALE_MAX_SCALE : AI_UPSCALE_MAX_TOTAL;
+  const auto = scaleForTargetDpi(dpi, docDpi, maxScale);
+  const scale = choice === 'auto' ? auto : Math.min(maxScale, choice);
+  const options = [1.5, 2, 3, 4, 6, 8, 12, 16].filter((f) => f <= maxScale);
+  const overOutput = method === 'ai' && exceedsUpscaleOutput(layer.naturalWidth, layer.naturalHeight, scale);
   const out = upscaledSize(layer.naturalWidth, layer.naturalHeight, scale);
   const maxS = maxUpscaleStrength(layer.preserveOriginal);
   const k = clampUpscaleStrength(strength, layer.preserveOriginal);
@@ -391,7 +395,7 @@ function UpscaleSection({ layer, dpi, run }: { layer: ImageLayer; dpi: number; r
       <Field label="อัตราขยาย">
         <select value={String(choice)} onChange={(e) => setChoice(e.target.value === 'auto' ? 'auto' : Number(e.target.value))}>
           <option value="auto">{auto > 1 ? `ให้ได้ ${docDpi} DPI (×${auto})` : `ละเอียดพอแล้ว (${docDpi} DPI)`}</option>
-          {[1.5, 2, 3, 4].map((f) => (
+          {options.map((f) => (
             <option key={f} value={f}>
               ×{f}
             </option>
@@ -400,8 +404,10 @@ function UpscaleSection({ layer, dpi, run }: { layer: ImageLayer; dpi: number; r
       </Field>
       <div className="muted small">
         ผลลัพธ์ {out.width}×{out.height} px ≈ {Math.round(dpi * scale)} DPI
-        {choice === 'auto' && auto >= 4 && Math.round(dpi * 4) < docDpi && ' — ภาพเล็กมาก ขยายสูงสุด ×4 ยังไม่ถึง DPI ของงาน'}
+        {choice === 'auto' && auto >= maxScale && Math.round(dpi * maxScale) < docDpi && ` — ภาพเล็กมาก ขยายสูงสุด ×${maxScale} ยังไม่ถึง DPI ของงาน`}
+        {method === 'ai' && scale > AI_UPSCALE_MAX_SCALE && ` · เกิน ×${AI_UPSCALE_MAX_SCALE}: AI ขยาย ×${AI_UPSCALE_MAX_SCALE} แล้วขยายต่อแบบคำนวณ`}
       </div>
+      {overOutput && <div className="warn-text small">ภาพหลังขยายเกิน {AI_UPSCALE_MAX_OUTPUT_MP} ล้านพิกเซล — ลดอัตราขยาย หรือลด DPI ของงาน (ป้ายที่ดูจากไกลใช้ 72–100 DPI ได้)</div>}
       {method === 'ai' && (
         <>
           <Field label={`ความแรง AI: ${Math.round(k * 100)}%`} hint="ต่ำ = ใกล้ภาพเดิม (นุ่ม) · สูง = คมขึ้น แต่ AI เติมรายละเอียดมากขึ้น">
@@ -415,11 +421,20 @@ function UpscaleSection({ layer, dpi, run }: { layer: ImageLayer; dpi: number; r
       <div className="row">
         <button
           className="btn small primary"
-          disabled={scale <= 1}
+          disabled={scale <= 1 || overOutput}
           onClick={() => void run(label, method === 'ai' ? [{ op: 'upscaleAi', scale, strength: k }] : [{ op: 'upscale', factor: scale }])}
         >
           ขยายภาพ
         </button>
+        {method === 'ai' && (
+          <button
+            className="btn small"
+            title="ลบรอยแตก JPEG/ขอบเบลอ โดยไม่เปลี่ยนขนาดภาพ — เหมาะกับป้าย/โลโก้ที่ละเอียดพอแล้วแต่ไม่คม"
+            onClick={() => void run('กำลังปรับชัดด้วย AI…', [{ op: 'upscaleAi', scale: 1, strength: k }])}
+          >
+            ปรับชัด (ไม่ขยาย)
+          </button>
+        )}
       </div>
       <div className="muted small">
         {method === 'ai'

@@ -347,7 +347,7 @@ describe('image processing & print export', () => {
     const r = await request(app).post('/api/image/process').set('Authorization', `Bearer ${empToken}`).send({ assetId: up.body.asset.id, ops: [{ op: 'upscaleAi', scale: 3, strength: 0.7 }] });
     expect(r.status).toBe(201);
     expect([r.body.asset.width, r.body.asset.height]).toEqual([240, 360]);
-    const bad = await request(app).post('/api/image/process').set('Authorization', `Bearer ${empToken}`).send({ assetId: up.body.asset.id, ops: [{ op: 'upscaleAi', scale: 8 }] });
+    const bad = await request(app).post('/api/image/process').set('Authorization', `Bearer ${empToken}`).send({ assetId: up.body.asset.id, ops: [{ op: 'upscaleAi', scale: 20 }] });
     expect(bad.status).toBe(400);
   }, 60_000);
 

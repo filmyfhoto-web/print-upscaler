@@ -1,6 +1,6 @@
 import sharp from 'sharp';
 import { removeBackgroundAi } from './matting';
-import { upscaleAi } from './superres';
+import { upscaleAi, UPSCALE_MAX_TOTAL } from './superres';
 
 /**
  * การปรับแต่งภาพ (ทำในเครื่อง/เซิร์ฟเวอร์ ไม่ส่งภาพออกภายนอก)
@@ -14,7 +14,7 @@ export type ImageOp =
   | { op: 'adjust'; brightness?: number; saturation?: number; contrast?: number; gamma?: number; hue?: number }
   | { op: 'autoLevels' }
   | { op: 'upscale'; factor: number }
-  /** ขยายด้วย AI (Real-ESRGAN ในเครื่อง) scale 1–4, strength 0–1 ผสมกับ Lanczos */
+  /** ขยายด้วย AI (Real-ESRGAN ในเครื่อง ×4 แล้ว Lanczos ต่อ) scale 1–16 (1 = ปรับชัดไม่ขยาย), strength 0–1 ผสมกับ Lanczos */
   | { op: 'upscaleAi'; scale: number; strength?: number }
   | { op: 'removeBackgroundColor'; tolerance?: number; feather?: number }
   /** ตัดคนออกจากฉากด้วยโมเดล MODNet ในเครื่อง (ไม่สร้างพิกเซลใหม่) */
@@ -74,7 +74,7 @@ async function applyOne(buf: Buffer, op: ImageOp): Promise<Buffer> {
     }
     case 'upscaleAi': {
       const m = await img.metadata();
-      const s = clamp(op.scale, 1, 4);
+      const s = clamp(op.scale, 1, UPSCALE_MAX_TOTAL);
       if ((m.width ?? 0) * s * (m.height ?? 0) * s > MAX_OUTPUT_PIXELS) throw new Error('ขนาดหลังขยายใหญ่เกินไป');
       return upscaleAi(buf, { scale: s, strength: op.strength });
     }

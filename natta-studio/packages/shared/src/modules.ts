@@ -61,7 +61,7 @@ export const STUDIO_MODULES: StudioModule[] = [
   { id: 'memorial', group: 'photo', label: 'ภาพหน้าศพ', icon: '🕯', status: 'partial', phase: 2, note: 'มีเทมเพลตภาพหน้าศพ — ยังไม่มีขั้นตอนเฉพาะ (เปลี่ยนชุด/ฉากอัตโนมัติ)', action: { kind: 'templates', category: 'memorial' } },
   { id: 'restore', group: 'photo', label: 'ซ่อมภาพเก่า', icon: '🩹', status: 'planned', phase: 4, note: 'ลบรอยขีดข่วน/คราบ ด้วย AI — ต้องติดตั้งโมเดลหรือใช้ Image Provider', action: none },
   { id: 'remove-bg', group: 'photo', label: 'ตัดฉากหลัง', icon: '✂', status: 'partial', phase: 4, note: 'ตัดคนออกจากฉากด้วย AI (MODNet ในเครื่อง ไม่มีค่าใช้จ่าย) และตัดพื้นสีเรียบ — ยังตัดสินค้า/สิ่งของด้วย AI ไม่ได้', action: { kind: 'photoEdit', panel: 'properties' } },
-  { id: 'upscale', group: 'photo', label: 'ขยายภาพ', icon: '⤢', status: 'partial', phase: 4, note: 'ขยายภาพเพื่อพิมพ์ตามขนาดกระดาษ ด้วย AI (Real-ESRGAN ในเครื่อง ไม่มีค่าใช้จ่าย) สูงสุด ×4 ปรับความแรงได้ เทียบก่อน/หลัง หรือแบบคำนวณ (Lanczos) — ยังไม่มีขยายหลายภาพพร้อมกัน/ซ่อมใบหน้า', action: { kind: 'openDialog', dialog: 'upscale' } },
+  { id: 'upscale', group: 'photo', label: 'ขยายภาพ', icon: '⤢', status: 'partial', phase: 4, note: 'ขยาย/ปรับชัดรูปถ่ายและงานป้าย ด้วย AI (Real-ESRGAN ในเครื่อง ไม่มีค่าใช้จ่าย) — รูปถ่ายสูงสุด ×4, ป้าย AI ×4 แล้วขยายต่อถึง ×16 กรอกขนาดป้าย (ล็อกสัดส่วน) 72–300 DPI, ปรับชัดโดยไม่ขยาย, เทียบก่อน/หลัง — ผลเป็นภาพ ไม่ใช่เวกเตอร์ · ยังไม่มีขยายหลายภาพพร้อมกัน/ซ่อมใบหน้า', action: { kind: 'openDialog', dialog: 'upscale' } },
 
   // ----- PRINT STUDIO -----
   { id: 'size', group: 'print', label: 'กำหนดขนาดงาน', icon: '📐', status: 'ready', note: 'ขนาดมาตรฐานและกำหนดเอง หน่วย มม./ซม./นิ้ว พร้อม Bleed', action: { kind: 'newDocument' } },

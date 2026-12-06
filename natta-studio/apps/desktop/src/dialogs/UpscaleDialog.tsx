@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  AI_UPSCALE_MAX_OUTPUT_MP,
+  AI_UPSCALE_MAX_SCALE,
+  AI_UPSCALE_MAX_TOTAL,
   PRINT_PHOTO_SIZES,
+  SIGN_UNITS,
+  SIGN_DPI_PRESETS,
+  SIGN_SIZES,
+  exceedsUpscaleOutput,
+  signSizeMm,
+  type SignUnit,
   buildUpscaledPrintDocument,
   clampUpscaleStrength,
   defaultUpscaleStrength,
@@ -18,9 +27,27 @@ import { pickFile } from '../lib/platform';
 /** ภาพใหญ่กว่านี้ AI ไม่ขยาย (ตรงกับค่าเริ่มต้นของ engine: NATTA_AI_UPSCALE_MAX_MP) */
 const AI_MAX_MP = 4;
 const VIEW = 440;
+/** ขยายแบบคำนวณได้สูงสุด (ตรงกับ engine op 'upscale') */
+const LANCZOS_MAX = 8;
+/** ขนาดไฟล์ภาพที่รับ (เท่าระบบ print-upscaler เดิม) */
+const MAX_FILE_MB = 20;
+
+/** งานป้าย: ตามขนาดป้าย / ขยายตามอัตรา / กำหนดตัวคูณเอง / ปรับชัดไม่ขยาย */
+type SignMode = 'size' | 'x2' | 'x4' | 'x6' | 'custom' | 'sharpen';
+const SIGN_MODES: { id: SignMode; label: string; hint: string }[] = [
+  { id: 'size', label: 'ตามขนาดป้าย', hint: 'เลือก/กรอกขนาดป้าย ระบบคำนวณอัตราขยายให้พอดี DPI' },
+  { id: 'x2', label: '×2', hint: 'ขยายทั้งกว้างและสูงเป็น 2 เท่าของภาพเดิม' },
+  { id: 'x4', label: '×4', hint: 'ขยายทั้งกว้างและสูงเป็น 4 เท่าของภาพเดิม' },
+  { id: 'x6', label: '×6', hint: 'ขยายทั้งกว้างและสูงเป็น 6 เท่าของภาพเดิม' },
+  { id: 'custom', label: 'กำหนดเอง', hint: 'กำหนดตัวคูณเองได้ตั้งแต่ 1.1 ถึง 16 เท่า' },
+  { id: 'sharpen', label: 'ปรับชัด', hint: 'ไม่เปลี่ยนขนาด — AI ลบรอยแตก JPEG/ขอบเบลอ สำหรับภาพที่ละเอียดพอแล้วแต่ไม่คม' },
+];
 
 const LS_KEY = 'natta.upscale';
+type Kind = 'photo' | 'sign';
 interface Saved {
+  /** รูปถ่าย (ขนาดกระดาษ/300 DPI/รักษาใบหน้า) หรือ ป้าย-กราฟิก (ขนาดป้าย/DPI ตามระยะดู/AI เต็มแรง) */
+  kind: Kind;
   /** 'factor' = ขยายตามอัตรา, 'custom' = กำหนดขนาดเอง, อื่น ๆ = id ของ PRINT_PHOTO_SIZES */
   sizeId: string;
   wMm: number;
@@ -31,8 +58,41 @@ interface Saved {
   method: 'ai' | 'lanczos';
   strength: number;
   preserve: boolean;
+  signMode: SignMode;
+  /** งานป้าย: id ของ SIGN_SIZES หรือ 'custom' (กรอกขนาดเอง) */
+  signSizeId: string;
+  /** ขนาดที่กรอกเอง (0 = ไม่กรอก) ในหน่วย signUnit */
+  signW: number;
+  signH: number;
+  signUnit: SignUnit;
+  signLock: boolean;
+  signMult: number;
+  signDpi: number;
+  signStrength: number;
+  signPreserve: boolean;
 }
-const DEFAULTS: Saved = { sizeId: 'a4', wMm: 210, hMm: 297, factor: 2, dpi: 300, fit: 'cover', method: 'ai', strength: 0.5, preserve: true };
+const DEFAULTS: Saved = {
+  kind: 'photo',
+  sizeId: 'a4',
+  wMm: 210,
+  hMm: 297,
+  factor: 2,
+  dpi: 300,
+  fit: 'cover',
+  method: 'ai',
+  strength: 0.5,
+  preserve: true,
+  signMode: 'size',
+  signSizeId: 'custom',
+  signW: 0,
+  signH: 0,
+  signUnit: 'cm',
+  signLock: true,
+  signMult: 3,
+  signDpi: 100,
+  signStrength: 1,
+  signPreserve: false,
+};
 function loadSaved(): Saved {
   try {
     return { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(LS_KEY) ?? '{}') as Partial<Saved>) };
@@ -60,16 +120,48 @@ export function UpscaleDialog() {
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const [, setLoaded] = useState(0);
 
-  const byFactor = cfg.sizeId === 'factor';
-  const paper = cfg.sizeId === 'custom' ? { widthMm: cfg.wMm, heightMm: cfg.hMm } : PRINT_PHOTO_SIZES.find((p) => p.id === cfg.sizeId);
-  const plan = photo && !byFactor && paper ? planPrintUpscale(photo.width, photo.height, paper, cfg.dpi, cfg.fit) : null;
-  const scale = byFactor ? cfg.factor : (plan?.scale ?? 1);
-  const out = photo ? upscaledSize(photo.width, photo.height, scale) : null;
+  const sign = cfg.kind === 'sign';
   const tooBigForAi = !!photo && photo.width * photo.height > AI_MAX_MP * 1e6;
-  const method = tooBigForAi ? 'lanczos' : cfg.method;
-  const strength = clampUpscaleStrength(cfg.strength, cfg.preserve);
+  const signSharpen = sign && cfg.signMode === 'sharpen';
+  const method = tooBigForAi ? 'lanczos' : signSharpen ? 'ai' : cfg.method;
+  // รูปถ่าย: AI สูงสุด ×4 (เกินนั้นภาพบุคคลดูไม่เป็นธรรมชาติ) · ป้าย: AI ×4 แล้วขยายต่อแบบคำนวณได้ถึง ×16
+  const maxScale = method === 'lanczos' ? (sign ? LANCZOS_MAX : AI_UPSCALE_MAX_SCALE) : sign ? AI_UPSCALE_MAX_TOTAL : AI_UPSCALE_MAX_SCALE;
+  const dpi = sign ? cfg.signDpi : cfg.dpi;
+  let paper: { widthMm: number; heightMm: number } | undefined;
+  /** ขยายตามอัตราคงที่ (ไม่ผูกกับขนาดกระดาษ) */
+  let fixedScale: number | null = null;
+  let fit: PrintFit = cfg.fit;
+  if (sign) {
+    const m = cfg.signMode;
+    if (m === 'sharpen') fixedScale = 1;
+    else if (m === 'x2' || m === 'x4' || m === 'x6') fixedScale = Number(m.slice(1));
+    else if (m === 'custom') fixedScale = Math.min(AI_UPSCALE_MAX_TOTAL, Math.max(1.1, cfg.signMult));
+    else if (cfg.signSizeId === 'custom') {
+      const mm = photo ? signSizeMm({ width: cfg.signW, height: cfg.signH, unit: cfg.signUnit, lock: cfg.signLock }, photo.width, photo.height) : null;
+      if (mm) {
+        paper = mm;
+        if (cfg.signLock) fit = 'cover'; // สัดส่วนเท่าภาพ ไม่มีส่วนเกิน
+      } else fixedScale = 4; // ไม่กรอกขนาด → ขยาย ×4
+    } else paper = SIGN_SIZES.find((p) => p.id === cfg.signSizeId);
+  } else if (cfg.sizeId === 'factor') fixedScale = cfg.factor;
+  else paper = cfg.sizeId === 'custom' ? { widthMm: cfg.wMm, heightMm: cfg.hMm } : PRINT_PHOTO_SIZES.find((p) => p.id === cfg.sizeId);
+  const byFactor = fixedScale !== null;
+  const plan = photo && !byFactor && paper ? planPrintUpscale(photo.width, photo.height, paper, dpi, fit, maxScale) : null;
+  const scale = byFactor ? Math.min(maxScale, fixedScale!) : (plan?.scale ?? 1);
+  const out = photo ? upscaledSize(photo.width, photo.height, scale) : null;
+  const preserve = sign ? cfg.signPreserve : cfg.preserve;
+  const strength = clampUpscaleStrength(sign ? cfg.signStrength : cfg.strength, preserve);
+  /** ภาพที่ละเอียดพอแล้ว แต่เบลอหรือแตก — ให้ AI ปรับชัดโดยไม่เปลี่ยนขนาด */
+  const sharpenOnly = !!photo && scale <= 1 && method === 'ai';
+  const overOutput = !!photo && method === 'ai' && exceedsUpscaleOutput(photo.width, photo.height, scale);
   const key = photo ? `${photo.id}|${scale}|${method}|${method === 'ai' ? strength : ''}` : '';
   const current = result && result.key === key ? result.asset : null;
+  const unitMm = SIGN_UNITS.find((u) => u.id === cfg.signUnit)?.mm ?? 10;
+  const sizeLabel = sign
+    ? cfg.signSizeId === 'custom'
+      ? paper && `${Math.round(paper.widthMm / 10)}×${Math.round(paper.heightMm / 10)} ซม.`
+      : SIGN_SIZES.find((p) => p.id === cfg.signSizeId)?.label
+    : (PRINT_PHOTO_SIZES.find((p) => p.id === cfg.sizeId)?.label ?? `${cfg.wMm}×${cfg.hMm} มม.`);
 
   const loadImg = (url: string, ref: React.MutableRefObject<HTMLImageElement | null>) => {
     const img = new Image();
@@ -80,11 +172,13 @@ export function UpscaleDialog() {
     img.src = url;
   };
 
-  const choose = async () => {
-    const [f] = await pickFile('image/png,image/jpeg,image/webp');
+  const useFile = async (f: File | Blob | undefined, name = 'ภาพ') => {
     if (!f) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(f.type)) return reportError(new Error('รองรับเฉพาะไฟล์ JPG, PNG, WebP'));
+    if (f.size > MAX_FILE_MB * 1024 * 1024) return reportError(new Error(`ไฟล์ใหญ่เกิน ${MAX_FILE_MB} MB`));
     try {
-      const a = await assets.addLocal(f, f.name);
+      const ext = f.type === 'image/jpeg' ? 'jpg' : f.type.split('/')[1];
+      const a = await assets.addLocal(f, f instanceof File && f.name ? f.name : `${name}.${ext}`);
       setPhoto(a);
       setResult(null);
       outRef.current = null;
@@ -94,13 +188,42 @@ export function UpscaleDialog() {
       reportError(e, 'เปิดรูปไม่สำเร็จ');
     }
   };
+  const choose = async () => {
+    const [f] = await pickFile('image/png,image/jpeg,image/webp');
+    await useFile(f);
+  };
+  // วางภาพจากคลิปบอร์ด (Ctrl+V)
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const f = Array.from(e.clipboardData?.files ?? []).find((x) => x.type.startsWith('image/'));
+      if (!f || working) return;
+      e.preventDefault();
+      void useFile(f, 'ภาพจากคลิปบอร์ด');
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  });
+  const [dragOver, setDragOver] = useState(false);
+  const dropProps = {
+    onDragOver: (e: React.DragEvent) => {
+      if (!Array.from(e.dataTransfer.types).includes('Files')) return;
+      e.preventDefault();
+      setDragOver(true);
+    },
+    onDragLeave: () => setDragOver(false),
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      setDragOver(false);
+      if (!working) void useFile(e.dataTransfer.files[0]);
+    },
+  };
 
   const run = async () => {
-    if (!photo || scale <= 1) return;
-    setWorking(method === 'ai' ? `กำลังขยายด้วย AI ×${scale}… (ภาพใหญ่อาจใช้เวลาหลายนาที)` : `กำลังขยาย ×${scale}…`);
+    if (!photo || (scale <= 1 && !sharpenOnly) || overOutput) return;
+    setWorking(sharpenOnly ? 'กำลังปรับชัดด้วย AI…' : method === 'ai' ? `กำลังขยายด้วย AI ×${scale}… (ภาพใหญ่อาจใช้เวลาหลายนาที)` : `กำลังขยาย ×${scale}…`);
     try {
       const ops = method === 'ai' ? [{ op: 'upscaleAi' as const, scale, strength }] : [{ op: 'upscale' as const, factor: scale }];
-      const a = await processAsset(photo.id, ops, `${photo.name.replace(/\.[^.]+$/, '')}-ขยาย×${scale}.png`);
+      const a = await processAsset(photo.id, ops, `${photo.name.replace(/\.[^.]+$/, '')}-${sharpenOnly ? 'ปรับชัด' : `ขยาย×${scale}`}.png`);
       setResult({ asset: a, key });
       outRef.current = null;
       loadImg(a.url, outRef);
@@ -195,26 +318,27 @@ export function UpscaleDialog() {
 
   const create = () => {
     if (!photo) return;
-    const src = scale > 1 ? current : photo;
+    // ปรับชัดแล้วใช้ภาพที่ปรับ · ไม่ได้ปรับและไม่ต้องขยาย ใช้ภาพเดิม
+    const src = current ?? (scale > 1 ? null : photo);
     if (!src) return;
     const base = photo.name.replace(/\.[^.]+$/, '') || 'ภาพขยาย';
     try {
       let doc: ReturnType<typeof buildUpscaledPrintDocument>;
       if (byFactor || !plan) {
-        const W = Math.round((src.width / cfg.dpi) * 25.4 * 10) / 10;
-        const H = Math.round((src.height / cfg.dpi) * 25.4 * 10) / 10;
-        doc = buildUpscaledPrintDocument({ name: base, src: `asset:${src.id}`, naturalWidth: src.width, naturalHeight: src.height, paperWidthMm: W, paperHeightMm: H, dpi: cfg.dpi, fit: 'contain', preserveOriginal: cfg.preserve });
+        const W = Math.round((src.width / dpi) * 25.4 * 10) / 10;
+        const H = Math.round((src.height / dpi) * 25.4 * 10) / 10;
+        doc = buildUpscaledPrintDocument({ name: base, src: `asset:${src.id}`, naturalWidth: src.width, naturalHeight: src.height, paperWidthMm: W, paperHeightMm: H, dpi, fit: 'contain', preserveOriginal: preserve });
       } else {
         doc = buildUpscaledPrintDocument({
-          name: `${base} ${PRINT_PHOTO_SIZES.find((p) => p.id === cfg.sizeId)?.label ?? `${cfg.wMm}×${cfg.hMm} มม.`}`,
+          name: `${base} ${sizeLabel ?? ''}`.trim(),
           src: `asset:${src.id}`,
           naturalWidth: src.width,
           naturalHeight: src.height,
           paperWidthMm: plan.paperWidthMm,
           paperHeightMm: plan.paperHeightMm,
-          dpi: cfg.dpi,
-          fit: cfg.fit,
-          preserveOriginal: cfg.preserve,
+          dpi,
+          fit,
+          preserveOriginal: preserve,
         });
       }
       openTab(doc);
@@ -229,11 +353,15 @@ export function UpscaleDialog() {
     working ??
     (!photo
       ? 'เลือกรูปที่ต้องการขยาย'
-      : scale <= 1
-        ? 'ภาพละเอียดพอสำหรับขนาดนี้แล้ว — สร้างงานได้เลยโดยไม่ต้องขยาย'
+      : overOutput
+        ? 'ภาพหลังขยายใหญ่เกินไป — ลดขนาดงานหรือ DPI'
         : current
-          ? `ขยายแล้ว ${current.width}×${current.height} px — ลากเส้นกลางภาพเพื่อเทียบก่อน/หลัง`
-          : 'กด "ขยายภาพ" แล้วตรวจผลก่อนสร้างงาน');
+          ? `${scale > 1 ? 'ขยายแล้ว' : 'ปรับชัดแล้ว'} ${current.width}×${current.height} px — ลากเส้นกลางภาพเพื่อเทียบก่อน/หลัง`
+          : scale <= 1
+            ? sharpenOnly
+              ? 'ละเอียดพอแล้ว — สร้างงานได้เลย หรือกด "ปรับชัด" ถ้าภาพเบลอ/แตก'
+              : 'ภาพละเอียดพอสำหรับขนาดนี้แล้ว — สร้างงานได้เลยโดยไม่ต้องขยาย'
+            : 'กด "ขยายภาพ" แล้วตรวจผลก่อนสร้างงาน');
 
   return (
     <Modal
@@ -247,8 +375,8 @@ export function UpscaleDialog() {
           <button className="btn" onClick={close}>
             ยกเลิก
           </button>
-          <button className="btn" disabled={!photo || scale <= 1 || !!working || !!current} onClick={() => void run()}>
-            ขยายภาพ
+          <button className="btn" disabled={!photo || (scale <= 1 && !sharpenOnly) || overOutput || !!working || !!current} onClick={() => void run()}>
+            {sharpenOnly ? 'ปรับชัด (ไม่ขยาย)' : 'ขยายภาพ'}
           </button>
           <button className="btn primary" disabled={!photo || !!working || needRun} onClick={create}>
             สร้างงานพิมพ์
@@ -257,7 +385,7 @@ export function UpscaleDialog() {
       }
     >
       <div className="idphoto upscale">
-        <div className="idphoto-crop">
+        <div className={`idphoto-crop${dragOver ? ' drag-over' : ''}`} {...dropProps}>
           {photo ? (
             <>
               <canvas
@@ -286,71 +414,185 @@ export function UpscaleDialog() {
                   <input type="range" min={0} max={100} value={Math.round(split * 100)} onChange={(e) => setSplit(Number(e.target.value) / 100)} />
                 </Field>
               )}
-              <p className="muted small">{zoom === '1:1' ? 'ขนาดจริง: ลากเพื่อเลื่อนดูส่วนอื่น (ลากที่เส้นแบ่งเพื่อเทียบ)' : 'ทั้งภาพ: ลากซ้าย-ขวาเพื่อเลื่อนเส้นแบ่ง'} — ดูที่ใบหน้า/ดวงตาก่อนพิมพ์เสมอ</p>
+              <p className="muted small">{zoom === '1:1' ? 'ขนาดจริง: ลากเพื่อเลื่อนดูส่วนอื่น (ลากที่เส้นแบ่งเพื่อเทียบ)' : 'ทั้งภาพ: ลากซ้าย-ขวาเพื่อเลื่อนเส้นแบ่ง'} — {sign ? 'ดูที่ตัวหนังสือและขอบโลโก้ก่อนพิมพ์เสมอ' : 'ดูที่ใบหน้า/ดวงตาก่อนพิมพ์เสมอ'}</p>
             </>
           ) : (
             <div className="idphoto-empty">
               <button className="btn primary" onClick={() => void choose()}>
                 เลือกรูป
               </button>
-              <p className="muted small">รูปความละเอียดต่ำที่ต้องการพิมพ์ใหญ่ เช่น รูปจากมือถือ/ไลน์ รูปสแกนเก่า</p>
+              <b>หรือลากภาพมาวาง · วางจากคลิปบอร์ดด้วย Ctrl+V</b>
+              <p className="muted small">JPG, PNG, WebP ไม่เกิน {MAX_FILE_MB} MB</p>
+              <p className="muted small">
+                {sign ? 'ภาพ/โลโก้/ป้ายเก่าความละเอียดต่ำ เช่น ภาพจากไลน์ ภาพถ่ายป้ายเดิม ไฟล์ JPG ที่แตก' : 'รูปความละเอียดต่ำที่ต้องการพิมพ์ใหญ่ เช่น รูปจากมือถือ/ไลน์ รูปสแกนเก่า'}
+              </p>
             </div>
           )}
         </div>
 
         <div className="idphoto-side">
-          <Field label="ขนาดพิมพ์">
-            <select value={cfg.sizeId} onChange={(e) => set({ sizeId: e.target.value })}>
-              {PRINT_PHOTO_SIZES.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-              <option value="custom">กำหนดเอง (มม.)</option>
-              <option value="factor">ขยายตามอัตรา (×1.5 – ×4)</option>
-            </select>
-          </Field>
-          {cfg.sizeId === 'custom' && (
-            <div className="grid2">
-              <Field label="กว้าง (มม.)">
-                <NumberInput value={cfg.wMm} min={10} max={5000} onChange={(v) => set({ wMm: v })} />
-              </Field>
-              <Field label="สูง (มม.)">
-                <NumberInput value={cfg.hMm} min={10} max={5000} onChange={(v) => set({ hMm: v })} />
-              </Field>
-            </div>
-          )}
-          {byFactor ? (
-            <Field label="อัตราขยาย">
-              <div className="seg">
-                {[1.5, 2, 3, 4].map((f) => (
-                  <button key={f} className={cfg.factor === f ? 'on' : ''} onClick={() => set({ factor: f })}>
-                    ×{f}
-                  </button>
-                ))}
-              </div>
-            </Field>
-          ) : (
-            <Field label="การจัดภาพบนกระดาษ">
-              <div className="seg">
-                <button className={cfg.fit === 'cover' ? 'on' : ''} onClick={() => set({ fit: 'cover' })}>
-                  เต็มกระดาษ (ครอปส่วนเกิน)
-                </button>
-                <button className={cfg.fit === 'contain' ? 'on' : ''} onClick={() => set({ fit: 'contain' })}>
-                  เห็นภาพครบ
-                </button>
-              </div>
-            </Field>
-          )}
-          <Field label="ความละเอียดงานพิมพ์">
+          <Field label="ประเภทงาน">
             <div className="seg">
-              {[150, 200, 300].map((d) => (
-                <button key={d} className={cfg.dpi === d ? 'on' : ''} onClick={() => set({ dpi: d })}>
-                  {d} DPI
-                </button>
-              ))}
+              <button className={!sign ? 'on' : ''} onClick={() => set({ kind: 'photo' })}>
+                รูปถ่าย
+              </button>
+              <button className={sign ? 'on' : ''} onClick={() => set({ kind: 'sign' })}>
+                ป้าย / กราฟิก
+              </button>
             </div>
           </Field>
+          {sign ? (
+            <>
+              <Field label="ขยายแบบไหน" hint={SIGN_MODES.find((m) => m.id === cfg.signMode)?.hint}>
+                <div className="seg wrap">
+                  {SIGN_MODES.map((m) => (
+                    <button key={m.id} className={cfg.signMode === m.id ? 'on' : ''} onClick={() => set({ signMode: m.id })}>
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </Field>
+              {cfg.signMode === 'size' && (
+                <>
+                  <Field label="ขนาดป้าย">
+                    <select value={cfg.signSizeId} onChange={(e) => set({ signSizeId: e.target.value })}>
+                      <option value="custom">กรอกขนาดเอง</option>
+                      {SIGN_SIZES.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  {cfg.signSizeId === 'custom' ? (
+                    <>
+                      <div className="sign-size">
+                        <Field label="กว้าง">
+                          <input
+                            type="number"
+                            min={0}
+                            step={0.1}
+                            inputMode="decimal"
+                            aria-label="กว้าง"
+                            value={cfg.signLock && cfg.signW <= 0 && paper ? Math.round((paper.widthMm / unitMm) * 100) / 100 : cfg.signW || ''}
+                            onChange={(e) => set({ signW: Number(e.target.value) || 0, ...(cfg.signLock ? { signH: 0 } : {}) })}
+                          />
+                        </Field>
+                        <span className="x">×</span>
+                        <Field label="สูง">
+                          <input
+                            type="number"
+                            min={0}
+                            step={0.1}
+                            inputMode="decimal"
+                            aria-label="สูง"
+                            value={cfg.signLock && cfg.signW > 0 && paper ? Math.round((paper.heightMm / unitMm) * 100) / 100 : cfg.signH || ''}
+                            onChange={(e) => set({ signH: Number(e.target.value) || 0, ...(cfg.signLock ? { signW: 0 } : {}) })}
+                          />
+                        </Field>
+                        <Field label="หน่วย">
+                          <select value={cfg.signUnit} onChange={(e) => set({ signUnit: e.target.value as SignUnit, signW: 0, signH: 0 })}>
+                            {SIGN_UNITS.map((u) => (
+                              <option key={u.id} value={u.id}>
+                                {u.label}
+                              </option>
+                            ))}
+                          </select>
+                        </Field>
+                      </div>
+                      <label className="check">
+                        <input type="checkbox" checked={cfg.signLock} onChange={(e) => set({ signLock: e.target.checked })} />
+                        ล็อกสัดส่วนตามภาพ — กรอกด้านเดียวพอ (ไม่กรอกเลย ระบบขยาย ×4 ให้)
+                      </label>
+                    </>
+                  ) : (
+                    <Field label="การจัดภาพบนป้าย">
+                      <div className="seg">
+                        <button className={cfg.fit === 'cover' ? 'on' : ''} onClick={() => set({ fit: 'cover' })}>
+                          เต็มป้าย (ครอปส่วนเกิน)
+                        </button>
+                        <button className={cfg.fit === 'contain' ? 'on' : ''} onClick={() => set({ fit: 'contain' })}>
+                          เห็นภาพครบ
+                        </button>
+                      </div>
+                    </Field>
+                  )}
+                </>
+              )}
+              {cfg.signMode === 'custom' && (
+                <Field label="ตัวคูณ (เท่า)">
+                  <NumberInput value={cfg.signMult} min={1.1} max={AI_UPSCALE_MAX_TOTAL} step={0.1} onChange={(v) => set({ signMult: v })} />
+                </Field>
+              )}
+              {cfg.signMode !== 'sharpen' && (
+                <Field label={`ความละเอียด ${dpi} DPI`}>
+                  <div className="dpi-cards">
+                    {SIGN_DPI_PRESETS.map((d) => (
+                      <button key={d.dpi} className={cfg.signDpi === d.dpi ? 'on' : ''} onClick={() => set({ signDpi: d.dpi })}>
+                        <b>{d.dpi} DPI</b>
+                        <small>{d.use}</small>
+                      </button>
+                    ))}
+                  </div>
+                </Field>
+              )}
+            </>
+          ) : (
+            <>
+              <Field label="ขนาดพิมพ์">
+                <select value={cfg.sizeId} onChange={(e) => set({ sizeId: e.target.value })}>
+                  {PRINT_PHOTO_SIZES.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label}
+                    </option>
+                  ))}
+                  <option value="custom">กำหนดเอง (มม.)</option>
+                  <option value="factor">ขยายตามอัตรา (×1.5 – ×4)</option>
+                </select>
+              </Field>
+              {cfg.sizeId === 'custom' && (
+                <div className="grid2">
+                  <Field label="กว้าง (มม.)">
+                    <NumberInput value={cfg.wMm} min={10} max={5000} onChange={(v) => set({ wMm: v })} />
+                  </Field>
+                  <Field label="สูง (มม.)">
+                    <NumberInput value={cfg.hMm} min={10} max={5000} onChange={(v) => set({ hMm: v })} />
+                  </Field>
+                </div>
+              )}
+              {byFactor ? (
+                <Field label="อัตราขยาย">
+                  <div className="seg">
+                    {[1.5, 2, 3, 4].map((f) => (
+                      <button key={f} className={cfg.factor === f ? 'on' : ''} onClick={() => set({ factor: f })}>
+                        ×{f}
+                      </button>
+                    ))}
+                  </div>
+                </Field>
+              ) : (
+                <Field label="การจัดภาพบนกระดาษ">
+                  <div className="seg">
+                    <button className={cfg.fit === 'cover' ? 'on' : ''} onClick={() => set({ fit: 'cover' })}>
+                      เต็มกระดาษ (ครอปส่วนเกิน)
+                    </button>
+                    <button className={cfg.fit === 'contain' ? 'on' : ''} onClick={() => set({ fit: 'contain' })}>
+                      เห็นภาพครบ
+                    </button>
+                  </div>
+                </Field>
+              )}
+              <Field label="ความละเอียดงานพิมพ์">
+                <div className="seg">
+                  {[150, 200, 300].map((d) => (
+                    <button key={d} className={cfg.dpi === d ? 'on' : ''} onClick={() => set({ dpi: d })}>
+                      {d} DPI
+                    </button>
+                  ))}
+                </div>
+              </Field>
+            </>
+          )}
 
           {photo && out && (
             <div className="upscale-plan">
@@ -362,14 +604,29 @@ export function UpscaleDialog() {
                   <>
                     ขยาย <b>×{scale}</b> → {out.width}×{out.height} px{plan && <> ≈ {Math.round(plan.dpiAfter)} DPI</>}
                   </>
+                ) : signSharpen ? (
+                  'ปรับชัดโดยไม่เปลี่ยนขนาด'
+                ) : sharpenOnly ? (
+                  'ไม่ต้องขยาย — ละเอียดพอแล้ว (ใช้ "ปรับชัด" ได้ถ้าภาพเบลอ/แตก)'
                 ) : (
                   'ไม่ต้องขยาย — ละเอียดพอแล้ว'
                 )}
               </div>
-              {plan && plan.scaleNeeded > 4 && <div className="warn-text">ภาพเล็กมากสำหรับขนาดนี้: ขยายสูงสุด ×4 ได้ประมาณ {Math.round(plan.dpiAfter)} DPI (ต้องการ {cfg.dpi}) — ดูใกล้จะไม่คม แนะนำพิมพ์เล็กลง</div>}
+              {method === 'ai' && scale > AI_UPSCALE_MAX_SCALE && <div className="muted small">เกิน ×{AI_UPSCALE_MAX_SCALE}: AI ขยาย ×{AI_UPSCALE_MAX_SCALE} แล้วขยายต่อแบบคำนวณ (ไม่เติมรายละเอียดเพิ่ม)</div>}
+              {plan && plan.scaleNeeded > maxScale && (
+                <div className="warn-text">
+                  ภาพเล็กมากสำหรับขนาดนี้: ขยายสูงสุด ×{maxScale} ได้ประมาณ {Math.round(plan.dpiAfter)} DPI (ต้องการ {dpi}) — ดูใกล้จะไม่คม {sign ? 'แนะนำหาไฟล์ต้นฉบับ หรือทำโลโก้/ข้อความใหม่' : 'แนะนำพิมพ์เล็กลง'}
+                </div>
+              )}
+              {overOutput && out && (
+                <div className="warn-text">
+                  ภาพหลังขยาย {Math.round((out.width * out.height) / 1e6)} ล้านพิกเซล เกินที่ระบบรับได้ ({AI_UPSCALE_MAX_OUTPUT_MP} ล้านพิกเซล) — ลด DPI หรือลดขนาดงาน
+                </div>
+              )}
             </div>
           )}
 
+          {!signSharpen && (
           <Field label="วิธีขยาย">
             <div className="seg">
               <button className={method === 'ai' ? 'on' : ''} disabled={tooBigForAi} onClick={() => set({ method: 'ai' })}>
@@ -380,20 +637,39 @@ export function UpscaleDialog() {
               </button>
             </div>
           </Field>
+          )}
           {tooBigForAi && <p className="muted small">ภาพเกิน {AI_MAX_MP} ล้านพิกเซล ใช้การขยายแบบคำนวณ (ภาพขนาดนี้มักละเอียดพอแล้ว)</p>}
           {method === 'ai' && (
             <>
               <label className="check">
                 <input
                   type="checkbox"
-                  checked={cfg.preserve}
-                  onChange={(e) => set({ preserve: e.target.checked, strength: Math.min(cfg.strength, maxUpscaleStrength(e.target.checked)) || defaultUpscaleStrength(e.target.checked) })}
+                  checked={preserve}
+                  onChange={(e) => {
+                    const on = e.target.checked;
+                    if (sign) set({ signPreserve: on, signStrength: on ? Math.min(cfg.signStrength, maxUpscaleStrength(true)) : 1 });
+                    else set({ preserve: on, strength: Math.min(cfg.strength, maxUpscaleStrength(on)) || defaultUpscaleStrength(on) });
+                  }}
                 />
-                ภาพบุคคล — รักษาใบหน้าเดิม (จำกัดความแรง AI ไม่เกิน {Math.round(maxUpscaleStrength(true) * 100)}%)
+                {sign ? 'มีรูปบุคคลในป้าย (เช่น ป้ายงานศพ/งานบวช)' : 'ภาพบุคคล'} — รักษาใบหน้าเดิม (จำกัดความแรง AI ไม่เกิน {Math.round(maxUpscaleStrength(true) * 100)}%)
               </label>
-              <Field label={`ความแรง AI: ${Math.round(strength * 100)}%`} hint="ต่ำ = ใกล้ภาพเดิม (นุ่ม) · สูง = คมขึ้น แต่ AI เติมรายละเอียดเอง (ผิวเนียน/ขอบตาชัดขึ้น)">
-                <input type="range" min={0} max={Math.round(maxUpscaleStrength(cfg.preserve) * 100)} value={Math.round(strength * 100)} onChange={(e) => set({ strength: Number(e.target.value) / 100 })} />
+              <Field
+                label={`ความแรง AI: ${Math.round(strength * 100)}%`}
+                hint={sign ? 'งานป้าย/โลโก้ใช้ 100% ได้ — สีพื้นเรียบ ขอบคม รอยแตก JPEG หายไป' : 'ต่ำ = ใกล้ภาพเดิม (นุ่ม) · สูง = คมขึ้น แต่ AI เติมรายละเอียดเอง (ผิวเนียน/ขอบตาชัดขึ้น)'}
+              >
+                <input
+                  type="range"
+                  min={0}
+                  max={Math.round(maxUpscaleStrength(preserve) * 100)}
+                  value={Math.round(strength * 100)}
+                  onChange={(e) => set(sign ? { signStrength: Number(e.target.value) / 100 } : { strength: Number(e.target.value) / 100 })}
+                />
               </Field>
+              {sign && (
+                <p className="warn-text small">
+                  ตัวหนังสือเล็กที่อ่านไม่ออกในภาพเดิม AI อาจเดาเป็นตัวอื่น — ข้อความสำคัญ (ชื่อร้าน เบอร์โทร ราคา) ให้พิมพ์ใหม่เป็นเลเยอร์ข้อความทับ จะคมและถูกต้องทุกตัวอักษร
+                </p>
+              )}
               <p className="muted small">AI (Real-ESRGAN) รันในเครื่อง/เซิร์ฟเวอร์ของร้าน ไม่ส่งรูปออกภายนอก ไม่มีค่าใช้จ่าย · ครั้งแรกดาวน์โหลดโมเดล ~5 MB</p>
             </>
           )}

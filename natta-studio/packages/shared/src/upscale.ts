@@ -3,6 +3,10 @@ import { createEmptyDocument, newId, parseDocument, type DesignDocument, type La
 
 /** โมเดล AI ขยายได้สูงสุด ×4 ต่อครั้ง */
 export const AI_UPSCALE_MAX_SCALE = 4;
+/** งานป้าย: AI ขยาย ×4 แล้วขยายต่อแบบคำนวณ (Lanczos) ได้รวมสูงสุด ×16 — ต้องตรงกับ UPSCALE_MAX_TOTAL ใน engine */
+export const AI_UPSCALE_MAX_TOTAL = 16;
+/** ขนาดภาพหลังขยายสูงสุด (ล้านพิกเซล) ค่าเริ่มต้นของเซิร์ฟเวอร์ — ต้องตรงกับ maxUpscaleOutputMp() ใน engine */
+export const AI_UPSCALE_MAX_OUTPUT_MP = 100;
 /** ภาพที่ตั้ง "รักษาภาพบุคคลต้นฉบับ" จำกัดความแรง AI ไม่ให้รายละเอียดใบหน้าเปลี่ยน (ผสมกับ Lanczos อย่างน้อย 40%) */
 export const AI_UPSCALE_PRESERVE_MAX_STRENGTH = 0.6;
 
@@ -51,6 +55,68 @@ export const PRINT_PHOTO_SIZES: PrintSize[] = [
   { id: '16x20', label: '16×20 นิ้ว', widthMm: 406.4, heightMm: 508 },
   { id: '20x30', label: '20×30 นิ้ว', widthMm: 508, heightMm: 762 },
 ];
+
+/** ขนาดป้ายที่ใช้บ่อย (ระบบหมุนให้ตรงกับแนวภาพเอง) */
+export const SIGN_SIZES: PrintSize[] = [
+  { id: 'fb-60x90', label: 'ฟิวเจอร์บอร์ด 60×90 ซม.', widthMm: 600, heightMm: 900 },
+  { id: 'rollup-80x200', label: 'โรลอัพ 80×200 ซม.', widthMm: 800, heightMm: 2000 },
+  { id: 'vinyl-1x2', label: 'ไวนิล 1×2 ม.', widthMm: 1000, heightMm: 2000 },
+  { id: 'vinyl-1.2x2.4', label: 'ไวนิล 1.2×2.4 ม.', widthMm: 1200, heightMm: 2400 },
+  { id: 'vinyl-1x3', label: 'ไวนิล 1×3 ม.', widthMm: 1000, heightMm: 3000 },
+  { id: 'vinyl-2x4', label: 'ไวนิล 2×4 ม.', widthMm: 2000, heightMm: 4000 },
+  { id: 'vinyl-3x6', label: 'ไวนิล 3×6 ม.', widthMm: 3000, heightMm: 6000 },
+];
+
+export interface SignDpiPreset {
+  dpi: number;
+  /** งานที่เหมาะ (ตาคนแยกรายละเอียดได้น้อยลงเมื่อดูไกลขึ้น) */
+  use: string;
+}
+
+/** ความละเอียดงานป้ายตามประเภทงาน/ระยะดู — แนวทางเดียวกับระบบ print-upscaler เดิมของร้าน (ไม่ใช่ข้อกำหนดตายตัว) */
+export const SIGN_DPI_PRESETS: SignDpiPreset[] = [
+  { dpi: 72, use: 'ป้ายใหญ่ ดูไกลเกิน 5 ม.' },
+  { dpi: 100, use: 'ไวนิล ป้ายหน้าร้าน' },
+  { dpi: 150, use: 'โปสเตอร์ สติกเกอร์ โรลอัพ' },
+  { dpi: 300, use: 'เมนู ใบปลิว งานดูใกล้' },
+];
+
+export type SignUnit = 'cm' | 'mm' | 'in' | 'm';
+export const SIGN_UNITS: { id: SignUnit; label: string; mm: number }[] = [
+  { id: 'cm', label: 'ซม.', mm: 10 },
+  { id: 'mm', label: 'มม.', mm: 1 },
+  { id: 'in', label: 'นิ้ว', mm: 25.4 },
+  { id: 'm', label: 'เมตร', mm: 1000 },
+];
+
+export function unitToMm(v: number, unit: SignUnit): number {
+  return v * (SIGN_UNITS.find((u) => u.id === unit)?.mm ?? 10);
+}
+
+/**
+ * ขนาดป้ายที่ผู้ใช้กรอก → มม. (ล็อกสัดส่วน: กรอกด้านเดียวพอ อีกด้านคำนวณตามภาพ)
+ * คืน null ถ้าไม่ได้กรอก (ให้ผู้เรียกใช้ค่าเริ่มต้น เช่น ขยาย ×4)
+ */
+export function signSizeMm(input: { width: number; height: number; unit: SignUnit; lock: boolean }, imgW: number, imgH: number): { widthMm: number; heightMm: number } | null {
+  const w = input.width > 0 ? unitToMm(input.width, input.unit) : 0;
+  const h = input.height > 0 ? unitToMm(input.height, input.unit) : 0;
+  const r = imgW > 0 && imgH > 0 ? imgW / imgH : 1;
+  if (input.lock) {
+    if (w > 0) return { widthMm: w, heightMm: w / r };
+    if (h > 0) return { widthMm: h * r, heightMm: h };
+    return null;
+  }
+  if (w > 0 && h > 0) return { widthMm: w, heightMm: h };
+  if (w > 0) return { widthMm: w, heightMm: w / r };
+  if (h > 0) return { widthMm: h * r, heightMm: h };
+  return null;
+}
+
+/** ขนาดภาพหลังขยายเกินเพดานของเซิร์ฟเวอร์หรือไม่ */
+export function exceedsUpscaleOutput(width: number, height: number, scale: number, maxMp = AI_UPSCALE_MAX_OUTPUT_MP): boolean {
+  const s = upscaledSize(width, height, scale);
+  return s.width * s.height > maxMp * 1e6;
+}
 
 /** cover = เต็มกระดาษ (ครอปส่วนเกิน) · contain = เห็นภาพครบ (มีขอบขาว) */
 export type PrintFit = 'cover' | 'contain';

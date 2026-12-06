@@ -6,6 +6,12 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { applyOps, extractZip, setModelDir, srTiles, SR_PAD, SR_TILE, upscaleAi, ensureUpscaleModel } from '../src';
 
+/** ความคมของขอบ = ส่วนเบี่ยงเบนของ Laplacian (stats() ของ sharp ไม่นับขั้นตอนก่อนหน้า จึงเรนเดอร์เป็นบัฟเฟอร์ก่อน) */
+const lap = async (b: Buffer, w: number, h: number) => {
+  const edges = await sharp(b, { raw: { width: w, height: h, channels: 3 } }).greyscale().convolve({ width: 3, height: 3, kernel: [0, -1, 0, -1, 4, -1, 0, -1, 0], offset: 128 }).png().toBuffer();
+  return (await sharp(edges).stats()).channels[0]!.stdev;
+};
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 setModelDir(path.resolve(here, '../../../models'));
 const portrait = fs.readFileSync(path.join(here, 'fixtures/portrait-fictional.jpg'));
@@ -102,14 +108,7 @@ describe('AI upscale (Real-ESRGAN, real model)', () => {
     let diff = 0;
     for (let i = 0; i < ai.length; i++) diff += Math.abs(ai[i]! - lan[i]!);
     expect(diff / ai.length).toBeLessThan(12);
-    const sharpness = async (b: Buffer) =>
-      (
-        await sharp(b, { raw: { width: 240, height: 360, channels: 3 } })
-          .greyscale()
-          .convolve({ width: 3, height: 3, kernel: [0, -1, 0, -1, 4, -1, 0, -1, 0] })
-          .stats()
-      ).channels[0]!.stdev;
-    expect(await sharpness(ai)).toBeGreaterThan(await sharpness(lan));
+    expect(await lap(ai, 240, 360)).toBeGreaterThan(await lap(lan, 240, 360));
   }, 120_000);
 
   it('strength 0 equals plain Lanczos, and transparency is kept', async () => {
@@ -132,6 +131,38 @@ describe('AI upscale (Real-ESRGAN, real model)', () => {
     const ai = await upscaleAi(png, { scale: 2, strength: 1 });
     expect((await sharp(ai).metadata()).channels).toBe(4);
   }, 120_000);
+
+  it('goes beyond ×4 for large signs (AI ×4 then Lanczos) and can sharpen without resizing (×1)', async () => {
+    // กราฟิกป้าย: พื้นสีเรียบ + วงกลม + ตัวอักษร บีบอัด JPEG คุณภาพต่ำ
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="100"><rect width="240" height="100" fill="#0E3C8C"/><circle cx="40" cy="50" r="28" fill="#F5B400"/><rect x="90" y="30" width="120" height="14" fill="#fff"/><rect x="90" y="56" width="80" height="10" fill="#F5B400"/></svg>`;
+    const lo = await sharp(Buffer.from(svg)).resize(120, 50).jpeg({ quality: 40 }).toBuffer();
+    const x8 = await upscaleAi(lo, { scale: 8 });
+    expect([(await sharp(x8).metadata()).width, (await sharp(x8).metadata()).height]).toEqual([960, 400]);
+    const x8raw = await sharp(x8).removeAlpha().raw().toBuffer();
+    const lan = await sharp(lo).resize(960, 400, { kernel: 'lanczos3' }).removeAlpha().raw().toBuffer();
+    // พื้นสีเรียบของ AI สะอาดกว่า (สีน้ำเงินตรงกลางพื้นที่ว่างแปรปรวนน้อยกว่า Lanczos ที่ติดรอยแตก JPEG)
+    const patchVar = async (b: Buffer) => {
+      // stats() ของ sharp คำนวณจากภาพทั้งภาพ จึงต้องครอปเป็นบัฟเฟอร์ก่อน
+      const patch = await sharp(b, { raw: { width: 960, height: 400, channels: 3 } }).extract({ left: 600, top: 300, width: 300, height: 80 }).png().toBuffer();
+      return (await sharp(patch).stats()).channels.reduce((a, c) => a + c.stdev, 0);
+    };
+    expect(await patchVar(x8raw)).toBeLessThan(await patchVar(lan));
+    // ×1 = ปรับชัด: ขนาดเดิม แต่ขอบคมกว่าเดิม
+    const same = await upscaleAi(lo, { scale: 1 });
+    const m = await sharp(same).metadata();
+    expect([m.width, m.height]).toEqual([120, 50]);
+    expect(await lap(await sharp(same).removeAlpha().raw().toBuffer(), 120, 50)).toBeGreaterThan(await lap(await sharp(lo).removeAlpha().raw().toBuffer(), 120, 50));
+  }, 120_000);
+
+  it('refuses outputs over the pixel cap with a hint to lower the DPI', async () => {
+    const small = await sharp(portrait).resize(64, 96).png().toBuffer();
+    process.env.NATTA_AI_UPSCALE_MAX_OUTPUT_MP = '0.05';
+    try {
+      await expect(upscaleAi(small, { scale: 4 })).rejects.toThrow(/ลด DPI/);
+    } finally {
+      delete process.env.NATTA_AI_UPSCALE_MAX_OUTPUT_MP;
+    }
+  });
 
   it('is available as an image op and refuses images over the size limit', async () => {
     const small = await sharp(portrait).resize(64, 96).png().toBuffer();

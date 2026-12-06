@@ -340,3 +340,13 @@ tr.inactive td { opacity: 0.5; }
 .mini-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; border: 1px solid rgba(0, 0, 0, 0.2); margin-right: 4px; vertical-align: -1px; }
 .warn-text { color: #B4530B; }
 .upscale-plan { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; background: var(--ivory, #FAF9F6); border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
+/* ขยายภาพ: งานป้าย */
+.seg.wrap { flex-wrap: wrap; }
+.sign-size { display: grid; grid-template-columns: 1fr auto 1fr 88px; gap: 6px; align-items: end; }
+.sign-size .x { padding-bottom: 8px; color: var(--muted, #6B7C93); }
+.sign-size input { width: 100%; }
+.dpi-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.dpi-cards button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; text-align: left; background: #FFFFFF; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; color: inherit; font: inherit; }
+.dpi-cards button small { color: var(--muted, #6B7C93); font-size: 12px; }
+.dpi-cards button.on { border-color: var(--blue); background: #EAF2FA; box-shadow: 0 0 0 1px var(--blue) inset; }
+.idphoto-crop.drag-over .idphoto-empty, .idphoto-crop.drag-over canvas { outline: 3px dashed var(--blue); outline-offset: 2px; }

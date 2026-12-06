@@ -112,8 +112,20 @@ async function srX4(rgb: Buffer, W: number, H: number): Promise<Buffer> {
   return out;
 }
 
+/** อัตราขยายสูงสุดรวม: AI ขยาย ×4 แล้วขยายต่อแบบ Lanczos (สำหรับงานป้ายขนาดใหญ่) */
+export const UPSCALE_MAX_TOTAL = 16;
+
+/** จำกัดขนาดภาพผลลัพธ์ (ล้านพิกเซล) — กันหน่วยความจำเต็มบนเซิร์ฟเวอร์ (ปรับด้วย NATTA_AI_UPSCALE_MAX_OUTPUT_MP) */
+export function maxUpscaleOutputMp() {
+  const v = Number(process.env.NATTA_AI_UPSCALE_MAX_OUTPUT_MP);
+  return Number.isFinite(v) && v > 0 ? v : 100;
+}
+
 export interface UpscaleAiOptions {
-  /** อัตราขยาย 1–4 (โมเดลขยาย ×4 แล้วย่อลงด้วย Lanczos ให้ได้ขนาดที่ต้องการ) */
+  /**
+   * อัตราขยาย 1–16: โมเดลขยาย ×4 เสมอ แล้วย่อ/ขยายต่อด้วย Lanczos ให้ได้ขนาดที่ต้องการ
+   * scale = 1 คือ "ปรับชัดโดยไม่เปลี่ยนขนาด" (ลบรอยแตก JPEG/ขอบเบลอ แล้วย่อกลับขนาดเดิม)
+   */
   scale: number;
   /** ความแรง AI 0–1: ผสมกับผลขยายแบบ Lanczos (ค่าเริ่มต้น 1) */
   strength?: number;
@@ -122,10 +134,9 @@ export interface UpscaleAiOptions {
 /** ขยายภาพด้วย AI คืนเป็น PNG (คงช่องโปร่งใสไว้ — alpha ขยายแบบ Lanczos) */
 export function upscaleAi(input: Buffer, opts: UpscaleAiOptions): Promise<Buffer> {
   return queue(async () => {
-    const scale = Math.min(SR_SCALE, Math.max(1, opts.scale));
+    const scale = Math.min(UPSCALE_MAX_TOTAL, Math.max(1, opts.scale));
     const k = Math.min(1, Math.max(0, opts.strength ?? 1));
-    const img = sharp(input, { limitInputPixels: false });
-    const meta = await img.metadata();
+    const meta = await sharp(input, { limitInputPixels: false }).metadata();
     const W = meta.width ?? 0;
     const H = meta.height ?? 0;
     const maxMp = maxUpscaleInputMp();
@@ -134,23 +145,29 @@ export function upscaleAi(input: Buffer, opts: UpscaleAiOptions): Promise<Buffer
     }
     const w = Math.round(W * scale);
     const h = Math.round(H * scale);
-    const { data: rgb } = await sharp(input, { limitInputPixels: false }).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true });
-    const lanczos = (src: ReturnType<typeof sharp>) => src.resize(w, h, { fit: 'fill', kernel: 'lanczos3' }).raw().toBuffer();
-    const base = await lanczos(sharp(rgb, { raw: { width: W, height: H, channels: 3 } }));
-    let mixed: Buffer = base;
-    if (k > 0) {
-      const x4 = await srX4(rgb, W, H);
-      const ai = scale === SR_SCALE ? x4 : await lanczos(sharp(x4, { raw: { width: W * SR_SCALE, height: H * SR_SCALE, channels: 3 } }));
-      if (k >= 1) mixed = ai;
-      else {
-        mixed = Buffer.alloc(ai.length);
-        for (let i = 0; i < ai.length; i++) mixed[i] = Math.round(base[i]! * (1 - k) + ai[i]! * k);
-      }
+    const maxOut = maxUpscaleOutputMp();
+    if (w * h > maxOut * 1e6) {
+      throw new Error(`ภาพหลังขยายใหญ่เกินไป (${w}×${h} px = ${Math.round((w * h) / 1e6)} ล้านพิกเซล — สูงสุด ${maxOut}) ลด DPI หรืออัตราขยาย (ป้ายที่ดูจากระยะไกลใช้ DPI ต่ำได้)`);
     }
-    let outImg = sharp(mixed, { raw: { width: w, height: h, channels: 3 } });
+    const { data: rgb } = await sharp(input, { limitInputPixels: false }).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true });
+    const W4 = W * SR_SCALE;
+    const H4 = H * SR_SCALE;
+    let src: ReturnType<typeof sharp>;
+    if (k <= 0) {
+      src = sharp(rgb, { raw: { width: W, height: H, channels: 3 } });
+    } else {
+      // ผสมกับ Lanczos ที่ความละเอียด ×4 (เขียนทับในบัฟเฟอร์เดิม ประหยัดหน่วยความจำ) แล้วย่อ/ขยายครั้งเดียวไปขนาดสุดท้าย
+      const x4 = await srX4(rgb, W, H);
+      if (k < 1) {
+        const base = await sharp(rgb, { raw: { width: W, height: H, channels: 3 } }).resize(W4, H4, { fit: 'fill', kernel: 'lanczos3' }).raw().toBuffer();
+        for (let i = 0; i < x4.length; i++) x4[i] = Math.round(base[i]! * (1 - k) + x4[i]! * k);
+      }
+      src = sharp(x4, { raw: { width: W4, height: H4, channels: 3 }, limitInputPixels: false });
+    }
+    let outImg = src.resize(w, h, { fit: 'fill', kernel: 'lanczos3' });
     if (meta.hasAlpha) {
       const alpha = await sharp(input, { limitInputPixels: false }).extractChannel('alpha').resize(w, h, { fit: 'fill', kernel: 'lanczos3' }).raw().toBuffer();
-      outImg = outImg.joinChannel(alpha, { raw: { width: w, height: h, channels: 1 } });
+      outImg = sharp(await outImg.raw().toBuffer(), { raw: { width: w, height: h, channels: 3 }, limitInputPixels: false }).joinChannel(alpha, { raw: { width: w, height: h, channels: 1 } });
     }
     return outImg.png().toBuffer();
   });
