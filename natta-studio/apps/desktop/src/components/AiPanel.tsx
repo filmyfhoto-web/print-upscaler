@@ -8,6 +8,7 @@ import { assets } from '../lib/assets';
 import { renderPreview } from '../editor/export';
 import { loadDocumentFonts } from '../lib/project';
 import { Field, NumberInput, Section } from './ui';
+import { PromptPicker } from './PromptPicker';
 import { walkLayers, formatLength } from '@natta/shared';
 
 interface Picked {
@@ -204,6 +205,7 @@ export function AiPanel() {
           </div>
         )}
         <Field label="คำอธิบายงาน (ภาษาไทย)">
+          <PromptPicker target="layout" value={prompt} onPick={setPrompt} />
           <textarea rows={4} value={prompt} lang="th" onChange={(e) => setPrompt(e.target.value)} placeholder="เช่น ป้ายแสดงความยินดีกับนักเรียนที่สอบติดมหาวิทยาลัย โทนน้ำเงินทอง ดูภูมิฐาน มีรูปนักเรียน 3 คน" />
         </Field>
         <Field label="ข้อความที่ต้องมีบนป้าย (บรรทัดละข้อความ — AI ห้ามเปลี่ยนตัวอักษร)">
@@ -271,6 +273,7 @@ export function AiPanel() {
 
       <Section title="ให้ AI ปรับเลเยอร์ที่เลือก">
         <p className="muted small">เลือก {sel} เลเยอร์ · AI แก้ได้เฉพาะเลเยอร์ที่เลือก และไม่เปลี่ยนข้อความบังคับของลูกค้า</p>
+        <PromptPicker target="edit" value={editText} onPick={setEditText} />
         <textarea rows={2} value={editText} lang="th" onChange={(e) => setEditText(e.target.value)} placeholder="เช่น ทำหัวข้อให้ใหญ่ขึ้นและเป็นสีทอง เพิ่มเส้นขอบขาว" />
         <button className="btn" disabled={!sel || !editText.trim() || !layout?.configured} onClick={() => void editSelected()}>
           ปรับด้วย AI
@@ -278,6 +281,7 @@ export function AiPanel() {
       </Section>
 
       <Section title="สร้างพื้นหลังด้วย AI" defaultOpen={false}>
+        <PromptPicker target="background" value={bgPrompt} onPick={setBgPrompt} />
         <textarea rows={2} value={bgPrompt} lang="th" onChange={(e) => setBgPrompt(e.target.value)} placeholder="เช่น ลายผ้าไหมไทยสีทองบนพื้นน้ำเงินเข้ม นุ่มนวล" />
         <button className="btn" disabled={!bgPrompt.trim() || !status?.imageProvider.configured || !ed} onClick={() => void makeBackground()}>
           สร้างพื้นหลัง (ไม่มีตัวอักษร)

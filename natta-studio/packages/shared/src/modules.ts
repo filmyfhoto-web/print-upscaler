@@ -18,6 +18,7 @@ export type ModuleAction =
   | { kind: 'photoEdit'; panel?: 'properties' | 'ai' }
   | { kind: 'openDialog'; dialog: 'projects' | 'settings' | 'users' | 'fonts' | 'idPhoto' | 'upscale' | 'vectorize' | 'imposition' | 'batch' | 'stamp' | 'restore' | 'library'; props?: Record<string, string> }
   | { kind: 'library' }
+  | { kind: 'aiPanel' }
   | { kind: 'none' };
 
 export interface StudioModule {
@@ -76,7 +77,7 @@ export const STUDIO_MODULES: StudioModule[] = [
   { id: 'lib-template', group: 'assets', label: 'คลังแม่แบบ', icon: '▤', status: 'ready', note: 'เทมเพลต 11 หมวด + บันทึกเทมเพลตเอง', action: { kind: 'templates' } },
   { id: 'lib-frame', group: 'assets', label: 'คลังกรอบรูป', icon: '▢', status: 'ready', note: 'กรอบสำเร็จรูป 8 แบบ (ทองคลาสสิก ไม้ โพลารอยด์ ไว้อาลัยริบบิ้นดำ รับปริญญากรมท่า-ทอง ฯลฯ) เป็นรูปทรงเวกเตอร์ปรับตามขนาดงาน แก้สีได้ + กรอบ PNG ของร้าน (อัปโหลดเข้าคลังกลาง) วางเต็มงาน', action: { kind: 'openDialog', dialog: 'library', props: { tab: 'frame' } } },
   { id: 'lib-font', group: 'assets', label: 'คลังฟอนต์', icon: 'ก', status: 'ready', note: 'ฟอนต์ไทย 10 ตระกูล + อัปโหลดฟอนต์ของร้าน', action: { kind: 'library' } },
-  { id: 'lib-prompt', group: 'assets', label: 'คลังพร้อมท์ AI', icon: '💬', status: 'planned', phase: 4, note: 'พร้อมท์ภาษาไทยสำเร็จรูป ใช้กับ GPT Assisted Mode', action: none },
+  { id: 'lib-prompt', group: 'assets', label: 'คลังพร้อมท์ AI', icon: '💬', status: 'ready', note: 'พร้อมท์ภาษาไทยสำเร็จรูป 21 แบบ (ป้ายยินดี ไว้อาลัย ร้านค้า งานบวช/แต่ง พื้นหลัง ฯลฯ) เลือกเติมในแถบ AI ได้ทั้ง ออกแบบใหม่ / ปรับเลเยอร์ / สร้างพื้นหลัง และบันทึกพร้อมท์ของร้านเองไว้ใช้ซ้ำ (เก็บในเครื่องนี้) — การสร้างงานด้วย AI ยังต้องตั้งค่า API Key ที่เซิร์ฟเวอร์', action: { kind: 'aiPanel' } },
 
   // ----- MANAGEMENT -----
   { id: 'history', group: 'management', label: 'ประวัติงาน', icon: '🕘', status: 'ready', note: 'งานบนเซิร์ฟเวอร์ เลขที่งาน และประวัติการแก้ไข (Revisions)', action: { kind: 'openDialog', dialog: 'projects' }, needsServer: true },

@@ -410,3 +410,7 @@ tr.inactive td { opacity: 0.5; }
 .lib-item.shop { cursor: default; }
 .lib-item img, .lib-swatch { width: 100%; aspect-ratio: 3 / 4; object-fit: contain; border-radius: 4px; background: repeating-conic-gradient(#EEF1F4 0% 25%, #FFFFFF 0% 50%) 50% / 12px 12px; }
 .lib-swatch { border: 1px solid var(--line); }
+
+/* คลังพร้อมท์ AI */
+.prompt-picker { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.prompt-picker select { flex: 1; min-width: 0; }

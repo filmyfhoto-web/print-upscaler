@@ -16,3 +16,4 @@ export * from './stamp';
 export * from './diecut';
 export * from './restore';
 export * from './libraries';
+export * from './prompts';
