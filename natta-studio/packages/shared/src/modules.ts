@@ -16,7 +16,7 @@ export type ModuleAction =
   | { kind: 'newDocument' }
   | { kind: 'templates'; category?: string }
   | { kind: 'photoEdit'; panel?: 'properties' | 'ai' }
-  | { kind: 'openDialog'; dialog: 'projects' | 'settings' | 'users' | 'fonts' | 'idPhoto' | 'upscale' | 'vectorize' | 'imposition' | 'batch' | 'stamp' | 'restore' | 'library' | 'imageHub'; props?: Record<string, string> }
+  | { kind: 'openDialog'; dialog: 'projects' | 'settings' | 'users' | 'fonts' | 'idPhoto' | 'upscale' | 'vectorize' | 'imposition' | 'batch' | 'stamp' | 'restore' | 'library' | 'imageHub' | 'aiSign'; props?: Record<string, string> }
   | { kind: 'library' }
   | { kind: 'aiPanel' }
   | { kind: 'none' };
@@ -48,6 +48,7 @@ const none = { kind: 'none' } as const;
 
 export const STUDIO_MODULES: StudioModule[] = [
   // ----- DESIGN STUDIO -----
+  { id: 'ai-sign', group: 'design', label: 'ออกแบบป้ายด้วย AI', icon: '✨', status: 'ready', note: 'บอกว่าอยากได้ป้ายแบบไหนทีละขั้น: คำบรรยาย (มีตัวอย่าง) → ขนาดป้าย → แนวป้าย 10 แบบ → สีหลัก/ข้อความที่ต้องมี/โลโก้/จำนวนแบบ — ได้แบบขนาดเท่าป้ายจริง ตัวหนังสือแก้ได้ทุกตัว · ต้องเข้าสู่ระบบและตั้งค่า API Key ที่เซิร์ฟเวอร์ (มีค่าใช้จ่ายตามงบ AI ของร้าน) · ส่งออก SVG/PDF/PNG ได้ ยังไม่มีไฟล์ .ai', action: { kind: 'openDialog', dialog: 'aiSign' } },
   { id: 'sign', group: 'design', label: 'ออกแบบป้าย', icon: '▭', status: 'ready', note: 'ป้ายไวนิล/โปสเตอร์ ขนาดมาตรฐานหรือกำหนดเอง พร้อม AI จัดเลย์เอาต์', action: { kind: 'newDocument' } },
   { id: 'sticker', group: 'design', label: 'สติกเกอร์', icon: '◎', status: 'partial', note: 'ออกแบบจากเทมเพลตสติ๊กเกอร์ · เส้นไดคัท: เลือกภาพ → "สร้างเส้นไดคัท" ตามรูปทรงภาพ (ขยายจากขอบโปร่งใส) / สี่เหลี่ยมมุมมน / วงรี พร้อมขอบขาว เป็นเลเยอร์เส้นจริง ดาวน์โหลดเส้นตัด SVG ได้ · จัดเรียงหลายดวงต่อแผ่นด้วย "จัดหน้าพิมพ์" — ยังไม่มี spot color ใน PDF, เส้นตัดของแผ่นที่จัดเรียงแล้วยังต้องทำแยก', action: { kind: 'templates', category: 'sticker' } },
   { id: 'stamp', group: 'design', label: 'ตรายาง', icon: '⬭', status: 'ready', note: 'ตรายางกลม/วงรี/สี่เหลี่ยม 9 ขนาดหรือกำหนดเอง เส้นเดียว/เส้นคู่ ข้อความโค้งบน-ล่าง (วางทีละตัวตามความยาวโค้งจริง สระ/วรรณยุกต์ไม่แยก) ข้อความกลางหลายบรรทัด ดาวคั่น ย่อขนาดอัตโนมัติ สีหมึก → เป็นเลเยอร์แก้ไขได้ + ไฟล์ทำบล็อกกลับด้านขาว-ดำ ส่งออก SVG เวกเตอร์หรือภาพ 1200 DPI — ข้อความโค้งเป็นตัวอักษรแยกทีละตัว (แก้คำต้องสร้างใหม่จากหน้าต่างนี้), ยังไม่มีโลโก้กลางวงอัตโนมัติ (วางภาพเองได้)', action: { kind: 'openDialog', dialog: 'stamp' } },

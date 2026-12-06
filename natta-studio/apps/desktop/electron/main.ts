@@ -90,6 +90,7 @@ function buildMenu() {
         m('เปิดไฟล์งาน…', 'open', 'CmdOrCtrl+O'),
         m('เปิดงานจากเซิร์ฟเวอร์…', 'projects'),
         m('เลือกเทมเพลต…', 'templates'),
+        m('ออกแบบป้ายด้วย AI…', 'aiSign'),
         m('ทำอะไรกับภาพนี้ (เริ่มจากภาพ)…', 'imageHub'),
         { type: 'separator' },
         m('จัดหน้าพิมพ์ (หลายชิ้นต่อแผ่น)…', 'imposition'),

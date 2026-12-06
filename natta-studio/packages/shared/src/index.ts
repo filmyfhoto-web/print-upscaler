@@ -17,3 +17,4 @@ export * from './diecut';
 export * from './restore';
 export * from './libraries';
 export * from './prompts';
+export * from './aisign';

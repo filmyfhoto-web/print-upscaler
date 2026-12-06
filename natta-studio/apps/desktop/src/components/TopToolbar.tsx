@@ -84,6 +84,7 @@ export function TopToolbar() {
               { label: 'ส่งออกไฟล์งานพิมพ์…', shortcut: `${MOD}E`, action: () => cmd.exportDialog(), disabled: !has },
               { label: 'จัดหน้าพิมพ์ (หลายชิ้นต่อแผ่น)…', action: () => s.openDialog('imposition') },
               { label: 'ประมวลผลหลายภาพ…', action: () => s.openDialog('batch') },
+              { label: 'ออกแบบป้ายด้วย AI…', action: () => s.openDialog('aiSign') },
               { label: 'ทำอะไรกับภาพนี้ (เริ่มจากภาพ)…', action: () => s.openDialog('imageHub') },
               { label: 'สร้างตรายาง…', action: () => s.openDialog('stamp') },
               { label: 'คลังกรอบรูป / ฉากหลัง…', action: () => s.openDialog('library') },

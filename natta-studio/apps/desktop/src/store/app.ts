@@ -44,6 +44,7 @@ export type DialogName =
   | 'restore'
   | 'library'
   | 'imageHub'
+  | 'aiSign'
   | null;
 
 export type RightPanel = 'properties' | 'layers' | 'ai' | 'library' | 'job';
