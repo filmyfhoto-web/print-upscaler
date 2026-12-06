@@ -21,3 +21,4 @@ export * from './aisign';
 export * from './vectorize';
 export * from './portrait';
 export * from './ai-prompt';
+export * from './textstyles';

@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client';
+import { applyTheme, getTheme } from './lib/theme';
 import { setFilterBackend, Canvas2dFilterBackend } from 'fabric';
 import { App } from './App';
 import { useApp } from './store/app';
@@ -9,6 +10,7 @@ import './styles.css';
 setFilterBackend(new Canvas2dFilterBackend());
 
 // หมายเหตุ: ไม่ใช้ StrictMode เพราะแคนวาส Fabric ผูกกับ DOM element และต้องติดตั้งเพียงครั้งเดียว
+applyTheme(getTheme());
 createRoot(document.getElementById('root')!).render(<App />);
 
 // สำหรับการทดสอบอัตโนมัติ (เฉพาะโหมดพัฒนา)

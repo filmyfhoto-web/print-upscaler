@@ -4,6 +4,7 @@ import { useEditor } from '../hooks';
 import * as cmd from '../commands';
 import { api } from '../lib/api';
 import { isElectron } from '../lib/platform';
+import { applyTheme, getTheme, type Theme } from '../lib/theme';
 
 interface MenuItem {
   label: string;
@@ -161,6 +162,7 @@ export function TopToolbar() {
         </button>
       </div>
       <div className="user-area">
+        <ThemeToggle />
         {s.user ? (
           <>
             {s.user.role === 'admin' && (
@@ -181,5 +183,23 @@ export function TopToolbar() {
         )}
       </div>
     </header>
+  );
+}
+
+function ThemeToggle() {
+  const [t, setT] = useState<Theme>(getTheme);
+  const set = (v: Theme) => {
+    applyTheme(v);
+    setT(v);
+  };
+  return (
+    <div className="theme-toggle" role="group" aria-label="ธีมหน้าจอ">
+      <button className={t === 'light' ? 'on' : ''} aria-pressed={t === 'light'} onClick={() => set('light')} title="Light Studio">
+        สว่าง
+      </button>
+      <button className={t === 'dark' ? 'on' : ''} aria-pressed={t === 'dark'} onClick={() => set('dark')} title="Dark Studio">
+        มืด
+      </button>
+    </div>
   );
 }

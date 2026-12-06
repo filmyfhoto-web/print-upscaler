@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Layer, TextLayer, ShapeLayer, ImageLayer, TextStroke, Shadow, ImageAdjust, ImageProcessOp } from '@natta/shared';
-import { effectiveDpi, findOrphanMarks, normalizeThai, formatLength, scaleForTargetDpi, upscaledSize, maxUpscaleStrength, clampUpscaleStrength, defaultUpscaleStrength, exceedsUpscaleOutput, AI_UPSCALE_MAX_SCALE, AI_UPSCALE_MAX_TOTAL, AI_UPSCALE_MAX_OUTPUT_MP } from '@natta/shared';
+import { effectiveDpi, findOrphanMarks, normalizeThai, formatLength, scaleForTargetDpi, upscaledSize, maxUpscaleStrength, clampUpscaleStrength, defaultUpscaleStrength, exceedsUpscaleOutput, AI_UPSCALE_MAX_SCALE, AI_UPSCALE_MAX_TOTAL, AI_UPSCALE_MAX_OUTPUT_MP, TEXT_STYLE_PRESETS, textStyleValues, fillToCss } from '@natta/shared';
 import { useEditor } from '../hooks';
 import { fonts } from '../editor/fonts';
 import { Field, NumberInput, ColorInput, FillEditor, Section } from './ui';
@@ -281,6 +281,34 @@ function TextSection({ layer }: { layer: TextLayer }) {
           <input type="range" min={-100} max={100} value={layer.curve} onChange={(e) => void ed.updateText({ curve: Number(e.target.value) })} disabled={layer.text.includes('\n')} />
         </Field>
         {layer.text.includes('\n') && layer.curve === 0 && <div className="muted small">ข้อความโค้งใช้ได้กับข้อความบรรทัดเดียว</div>}
+      </Section>
+      <Section title="สไตล์สำเร็จรูป">
+        <div className="text-styles">
+          {TEXT_STYLE_PRESETS.map((p) => (
+            <button
+              key={p.id}
+              title={`ใช้สไตล์ ${p.label} (สี + เส้นขอบ + เงา — แก้ต่อได้ / ย้อนกลับ Ctrl+Z)`}
+              style={{ background: p.tile }}
+              onClick={() => {
+                const v = textStyleValues(p, layer.fontSize);
+                void ed.updateText({ fill: v.fill, strokes: v.strokes }).then(() => ed.updateAppearance({ shadow: v.shadow }));
+              }}
+            >
+              <span
+                className="ts-sample"
+                style={{
+                  backgroundImage: typeof p.fill === 'string' ? undefined : fillToCss(p.fill),
+                  color: typeof p.fill === 'string' ? p.fill : 'transparent',
+                  WebkitTextStroke: p.strokes[0] ? `1.5px ${p.strokes[0].color}` : undefined,
+                  filter: p.shadow ? `drop-shadow(${p.shadow.offsetX * 30}px ${p.shadow.offsetY * 30}px ${p.shadow.blur * 30}px ${p.shadow.color})` : undefined,
+                }}
+              >
+                สวย
+              </span>
+              <small>{p.label}</small>
+            </button>
+          ))}
+        </div>
       </Section>
       <Section title="สีตัวอักษร">
         <FillEditor value={layer.fill} onChange={(f) => f && void ed.updateText({ fill: f })} />
