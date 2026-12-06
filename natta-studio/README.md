@@ -1,5 +1,7 @@
 # NATTA AI DESIGN STUDIO
 
+> 📖 **คู่มือการใช้งานสำหรับพนักงาน:** [docs/USER_GUIDE.md](docs/USER_GUIDE.md)
+
 โปรแกรมออกแบบป้ายและงานพิมพ์ภาษาไทยด้วย AI สำหรับร้าน **นัฐภรณ์ / NATTA GROUP**
 ใช้งานได้ทั้ง **แอปเดสก์ท็อป (Windows / macOS / Linux)** และ **เว็บเบราว์เซอร์** โดยมี Backend บน Render + PostgreSQL
 
