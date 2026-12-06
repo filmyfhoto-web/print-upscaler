@@ -13,6 +13,7 @@ import {
   applyOps,
   analyzeTextRegion,
   detectTextRegions,
+  vectorizeImage,
   downscaleForAi,
   stitchTiles,
   encodeRaster,
@@ -321,6 +322,31 @@ export function aiRoutes(ctx: AppContext): Router {
         res.json({ regions });
       } catch (e) {
         throw new HttpError(500, `อ่านข้อความในภาพไม่สำเร็จ: ${(e as Error).message}`);
+      }
+    }),
+  );
+
+  // ---------- แปลงภาพเป็นเวกเตอร์ SVG (ลากเส้นในเครื่องเซิร์ฟเวอร์ ไม่มีค่าใช้จ่าย ไม่ส่งภาพออกภายนอก) ----------
+  r.post(
+    '/image/vectorize',
+    ctx.auth,
+    ah(async (req: AuthedRequest, res) => {
+      const body = z
+        .object({
+          assetId: z.string(),
+          colors: z.number().int().min(0).max(16).default(0),
+          detail: z.enum(['low', 'medium', 'high']).default('medium'),
+          removeBackground: z.boolean().default(false),
+          aiPrep: z.boolean().default(true),
+        })
+        .parse(req.body);
+      if (body.colors === 1) throw new HttpError(400, 'จำนวนสีต้องเป็น 0 (อัตโนมัติ) หรือ 2–16');
+      const src = await loadAssetData(ctx, body.assetId);
+      if (src.mime === 'image/svg+xml') throw new HttpError(400, 'ภาพนี้เป็นเวกเตอร์ (SVG) อยู่แล้ว');
+      try {
+        res.json(await vectorizeImage(src.data, body));
+      } catch (e) {
+        throw new HttpError(500, `แปลงเวกเตอร์ไม่สำเร็จ: ${(e as Error).message}`);
       }
     }),
   );

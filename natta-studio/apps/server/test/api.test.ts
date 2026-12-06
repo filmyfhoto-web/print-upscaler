@@ -365,6 +365,20 @@ describe('image processing & print export', () => {
     expect((await request(app).post('/api/image/text').send({ assetId: up.body.asset.id })).status).toBe(401);
   }, 120_000);
 
+  it('vectorizes a logo into a real SVG (local tracing)', async () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="#0E3C8C"/><circle cx="100" cy="100" r="60" fill="#F5B400"/></svg>`;
+    const img = await sharp(Buffer.from(svg)).jpeg({ quality: 70 }).toBuffer();
+    const up = await request(app).post('/api/assets').set('Authorization', `Bearer ${empToken}`).field('kind', 'image').attach('file', img, 'logo.jpg');
+    expect(up.status).toBe(201);
+    const r = await request(app).post('/api/image/vectorize').set('Authorization', `Bearer ${empToken}`).send({ assetId: up.body.asset.id, aiPrep: false, removeBackground: true });
+    expect(r.status).toBe(200);
+    expect(r.body.svg).toMatch(/^<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
+    expect(r.body.palette).toHaveLength(2);
+    expect([r.body.width, r.body.height]).toEqual([300, 200]);
+    expect((await request(app).post('/api/image/vectorize').set('Authorization', `Bearer ${empToken}`).send({ assetId: up.body.asset.id, colors: 1 })).status).toBe(400);
+    expect((await request(app).post('/api/image/vectorize').send({ assetId: up.body.asset.id })).status).toBe(401);
+  }, 60_000);
+
   it('stitches tiles server-side into CMYK JPEG and print PDF', async () => {
     const t1 = await png(100, 100, '#ff0000');
     const t2 = await png(50, 100, '#0000ff');

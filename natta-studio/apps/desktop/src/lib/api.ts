@@ -1,6 +1,8 @@
 import { connectionErrorMessage, serverReachable } from './net-error';
 import type {
   TextRegionInfo,
+  VectorizeOutput,
+  VectorizeParams,
   AssetInfo,
   AssetKind,
   LoginResponse,
@@ -255,6 +257,10 @@ class ApiClient {
 
   async imageText(assetId: string, rect?: { x: number; y: number; width: number; height: number }): Promise<TextRegionInfo[]> {
     return (await this.json<{ regions: TextRegionInfo[] }>('/image/text', 'POST', { assetId, rect })).regions;
+  }
+
+  async vectorize(assetId: string, opts: VectorizeParams): Promise<VectorizeOutput> {
+    return this.json<VectorizeOutput>('/image/vectorize', 'POST', { assetId, ...opts });
   }
 
   async processImage(assetId: string, ops: ImageProcessOp[], name?: string): Promise<AssetInfo> {

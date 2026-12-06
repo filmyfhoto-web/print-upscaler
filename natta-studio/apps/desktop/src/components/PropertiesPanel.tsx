@@ -512,6 +512,13 @@ function ImageSection({ layer }: { layer: ImageLayer }) {
         >
           Aa แทนข้อความในภาพด้วยตัวอักษรจริง
         </button>
+        <button
+          className="btn small"
+          title="โลโก้/กราฟิกสีเรียบ → SVG เวกเตอร์จริง ขยายได้ไม่แตก (ลากเส้นในเครื่อง)"
+          onClick={() => useApp.getState().openDialog('vectorize', { layerId: layer.id })}
+        >
+          ⟁ แปลงเป็นเวกเตอร์ (SVG)
+        </button>
       </Section>
       <Section title="ปรับแสงและสี (แก้ไขย้อนกลับได้)">
         {(['brightness', 'contrast', 'saturation'] as const).map((k) => (

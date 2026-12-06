@@ -16,7 +16,7 @@ export type ModuleAction =
   | { kind: 'newDocument' }
   | { kind: 'templates'; category?: string }
   | { kind: 'photoEdit'; panel?: 'properties' | 'ai' }
-  | { kind: 'openDialog'; dialog: 'projects' | 'settings' | 'users' | 'fonts' | 'idPhoto' | 'upscale' }
+  | { kind: 'openDialog'; dialog: 'projects' | 'settings' | 'users' | 'fonts' | 'idPhoto' | 'upscale' | 'vectorize' }
   | { kind: 'library' }
   | { kind: 'none' };
 
@@ -51,7 +51,7 @@ export const STUDIO_MODULES: StudioModule[] = [
   { id: 'sticker', group: 'design', label: 'สติกเกอร์', icon: '◎', status: 'partial', phase: 3, note: 'ออกแบบจากเทมเพลตสติ๊กเกอร์ได้ — ยังไม่มีเส้นไดคัท (Die-cut) และจัดเรียงบนแผ่น', action: { kind: 'templates', category: 'sticker' } },
   { id: 'stamp', group: 'design', label: 'ตรายาง', icon: '⬭', status: 'planned', phase: 3, note: 'เทมเพลตตรายาง กลับด้าน และส่งออกขาว-ดำสำหรับทำบล็อก', action: none },
   { id: 'canvas', group: 'design', label: 'Canvas Editor', icon: '✎', status: 'ready', note: 'เอดิเตอร์เต็มรูปแบบ: ข้อความไทย รูปทรง เลเยอร์ จัดแนว', action: { kind: 'newDocument' } },
-  { id: 'vectorize', group: 'design', label: 'แปลงเวกเตอร์', icon: '⟁', status: 'planned', phase: 3, note: 'แปลงภาพเป็น SVG — จะเชื่อมระบบ Recraft ที่มีอยู่ใน print-upscaler เดิม (ต้องมี API Key)', action: none },
+  { id: 'vectorize', group: 'design', label: 'แปลงเวกเตอร์', icon: '⟁', status: 'partial', note: 'โลโก้/กราฟิกสีเรียบ → SVG เวกเตอร์จริง ลากเส้นในเครื่อง (ไม่มีค่าใช้จ่าย) เลือกจำนวนสี/ความละเอียด ลบพื้นหลัง ทำความสะอาดภาพแตกด้วย AI ในเครื่อง ดาวน์โหลด SVG หรือวางลงงาน — ภาพถ่าย/ไล่เฉดสีได้ผลไม่ดี, ไฟล์ SVG เป็นสี RGB, ส่งออก PDF จากงานยังเป็นภาพตาม DPI', action: { kind: 'openDialog', dialog: 'vectorize' } },
 
   // ----- PHOTO STUDIO -----
   { id: 'photo-ai', group: 'photo', label: 'แต่งภาพ AI', icon: '✨', status: 'partial', note: 'ปรับแสง/คม/ลดนอยส์ (ไม่ใช้ AI) และแก้บางส่วน/ขยายฉากด้วย AI (ต้องตั้งค่า Image Provider)', action: { kind: 'photoEdit', panel: 'properties' } },

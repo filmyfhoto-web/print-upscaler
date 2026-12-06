@@ -92,6 +92,23 @@ export interface ImageProcessOp {
 }
 
 /** ผลวิเคราะห์ข้อความในภาพ (แทนข้อความด้วยตัวอักษรจริง) — พิกัดเป็นพิกเซลของภาพ */
+/** แปลงภาพเป็นเวกเตอร์ (ลากเส้นในเครื่อง) */
+export interface VectorizeParams {
+  /** 0 = อัตโนมัติ, 2–16 = จำนวนสี */
+  colors: number;
+  detail: 'low' | 'medium' | 'high';
+  removeBackground: boolean;
+  /** ขยายด้วย AI ในเครื่องก่อนลากเส้น (ภาพเล็ก/แตก) */
+  aiPrep: boolean;
+}
+export interface VectorizeOutput {
+  svg: string;
+  width: number;
+  height: number;
+  palette: string[];
+  paths: number;
+}
+
 export interface TextRegionInfo {
   rect: { x: number; y: number; width: number; height: number };
   ink: { x: number; y: number; width: number; height: number } | null;

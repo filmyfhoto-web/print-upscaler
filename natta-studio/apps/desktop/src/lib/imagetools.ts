@@ -1,4 +1,4 @@
-import type { ImageProcessOp, TextRegionInfo } from '@natta/shared';
+import type { ImageProcessOp, TextRegionInfo, VectorizeOutput, VectorizeParams } from '@natta/shared';
 import { assets, type StoredAsset } from './assets';
 import { api } from './api';
 import { bridge } from './platform';
@@ -30,6 +30,15 @@ export async function analyzeImageText(assetId: string, rect?: { x: number; y: n
   if (bridge) return bridge.analyzeText(await src.blob.arrayBuffer(), rect);
   if (!api.loggedIn) throw new Error('การอ่านข้อความในโหมดเว็บต้องเข้าสู่ระบบเซิร์ฟเวอร์ (หรือใช้แอปเดสก์ท็อป)');
   return api.imageText(await ensureServerAsset(assetId), rect);
+}
+
+/** แปลงภาพเป็นเวกเตอร์ SVG — ลากเส้นในเครื่อง (แอปเดสก์ท็อป) หรือบนเซิร์ฟเวอร์ของร้าน (โหมดเว็บ) ไม่มีค่าใช้จ่าย */
+export async function vectorizeAsset(assetId: string, opts: VectorizeParams): Promise<VectorizeOutput> {
+  const src = await assets.load(assetId);
+  if (src.mime === 'image/svg+xml') throw new Error('ภาพนี้เป็นเวกเตอร์ (SVG) อยู่แล้ว');
+  if (bridge) return bridge.vectorize(await src.blob.arrayBuffer(), opts);
+  if (!api.loggedIn) throw new Error('การแปลงเวกเตอร์ในโหมดเว็บต้องเข้าสู่ระบบเซิร์ฟเวอร์ (หรือใช้แอปเดสก์ท็อป)');
+  return api.vectorize(await ensureServerAsset(assetId), opts);
 }
 
 /** ส่งภาพขึ้นเซิร์ฟเวอร์ (ถ้ายังเป็นไฟล์ในเครื่อง) แล้วคืน id บนเซิร์ฟเวอร์ */

@@ -358,3 +358,9 @@ tr.inactive td { opacity: 0.5; }
 .textreplace-item.on { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue) inset; }
 .textreplace-item textarea { width: 100%; font-size: 15px; resize: vertical; }
 .textreplace-item input[type='color'] { width: 26px; height: 22px; padding: 0; border: 1px solid var(--line); }
+
+/* แปลงเวกเตอร์ */
+.vector-view { width: 440px; height: 440px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: #E8ECF0; display: flex; align-items: flex-start; justify-content: flex-start; }
+.vector-view img { display: block; flex: none; margin: auto; image-rendering: auto; }
+.vector-view.checker { background: repeating-conic-gradient(#d9dee4 0% 25%, #f4f6f8 0% 50%) 0 0 / 16px 16px; }
+.idphoto-side .swatches span { width: 24px; height: 24px; border-radius: 4px; border: 1px solid var(--line); display: inline-block; }

@@ -6,3 +6,4 @@ export * from './models';
 export * from './matting';
 export * from './superres';
 export * from './textregion';
+export * from './vectorize';

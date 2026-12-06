@@ -14,6 +14,7 @@ import { StatusBar } from './components/StatusBar';
 import { IdPhotoDialog } from './dialogs/IdPhotoDialog';
 import { UpscaleDialog } from './dialogs/UpscaleDialog';
 import { TextReplaceDialog } from './dialogs/TextReplaceDialog';
+import { VectorizeDialog } from './dialogs/VectorizeDialog';
 import { NewDocumentDialog } from './dialogs/NewDocumentDialog';
 import { ExportDialog } from './dialogs/ExportDialog';
 import { TemplatesDialog } from './dialogs/TemplatesDialog';
@@ -250,6 +251,7 @@ export function App() {
       {s.dialog === 'idPhoto' && <IdPhotoDialog />}
       {s.dialog === 'upscale' && <UpscaleDialog />}
       {s.dialog === 'textReplace' && <TextReplaceDialog />}
+      {s.dialog === 'vectorize' && <VectorizeDialog />}
       {s.busy && !s.progress && <div className="busy-overlay" />}
       <Toasts />
     </div>

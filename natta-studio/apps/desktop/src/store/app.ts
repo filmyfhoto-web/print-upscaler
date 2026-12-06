@@ -36,6 +36,7 @@ export type DialogName =
   | 'idPhoto'
   | 'upscale'
   | 'textReplace'
+  | 'vectorize'
   | null;
 
 export type RightPanel = 'properties' | 'layers' | 'ai' | 'library' | 'job';

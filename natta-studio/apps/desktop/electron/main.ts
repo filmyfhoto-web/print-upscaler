@@ -9,7 +9,7 @@
 import { app, BrowserWindow, Menu, dialog, ipcMain, shell, type MenuItemConstructorOptions } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs/promises';
-import { stitchTiles, encodeRaster, buildRasterPdf, applyOps, validateIcc, parseFont, weightFromSubfamily, detectFileType, setModelDir, analyzeTextRegion, detectTextRegions, type ImageOp } from '@natta/engine';
+import { stitchTiles, encodeRaster, buildRasterPdf, applyOps, validateIcc, parseFont, weightFromSubfamily, detectFileType, setModelDir, analyzeTextRegion, detectTextRegions, vectorizeImage, type ImageOp } from '@natta/engine';
 
 const isMac = process.platform === 'darwin';
 const MAX_PROJECT_BYTES = 1024 * 1024 * 1024; // 1 GB
@@ -291,6 +291,15 @@ function registerIpc() {
     const ok = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
     if (rect && !(ok(rect.x) && ok(rect.y) && ok(rect.width) && ok(rect.height))) throw new Error('กรอบไม่ถูกต้อง');
     return rect ? [await analyzeTextRegion(buf, rect)] : detectTextRegions(buf);
+  });
+
+  ipcMain.handle('image:vectorize', async (_e, data: ArrayBuffer, o: { colors?: unknown; detail?: unknown; removeBackground?: unknown; aiPrep?: unknown }) => {
+    const buf = toBuf(data);
+    const t = detectFileType(buf);
+    if (!t || t.kind !== 'image' || t.mime === 'image/svg+xml') throw new Error('ไฟล์ภาพไม่รองรับ');
+    const colors = typeof o?.colors === 'number' && Number.isFinite(o.colors) ? Math.max(0, Math.min(16, Math.round(o.colors))) : 0;
+    const detail = o?.detail === 'low' || o?.detail === 'high' ? o.detail : 'medium';
+    return vectorizeImage(buf, { colors, detail, removeBackground: o?.removeBackground === true, aiPrep: o?.aiPrep !== false });
   });
 
   ipcMain.handle('font:parse', async (_e, data: ArrayBuffer) => {
