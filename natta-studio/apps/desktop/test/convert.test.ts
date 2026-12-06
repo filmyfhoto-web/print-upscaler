@@ -32,6 +32,21 @@ describe('document layer <-> Fabric object conversion', () => {
     expect(back.cornerRadius).toBeCloseTo(8, 3);
   });
 
+  it('anchors left/right aligned single-line text to the box edge', async () => {
+    const mk = (textAlign: TextLayer['textAlign']): TextLayer => ({
+      ...base, id: `a-${textAlign}`, name: '', role: 'text', type: 'text', text: 'กาแฟ', x: 100, y: 20, width: 400, height: 20, rotation: 0,
+      fontFamily: 'Sarabun', fontSize: 30, fontWeight: 400, fontStyle: 'normal', fill: '#000000', textAlign, lineHeight: 1.25, charSpacing: 0,
+      underline: false, strokes: [], curve: 0,
+    });
+    const left = objectToLayer(await layerToObject(mk('left'), noAsset)) as TextLayer;
+    const right = objectToLayer(await layerToObject(mk('right'), noAsset)) as TextLayer;
+    const center = objectToLayer(await layerToObject(mk('center'), noAsset)) as TextLayer;
+    expect(left.width).toBeLessThan(400);
+    expect(left.x).toBeCloseTo(100, 1);
+    expect(right.x + right.width).toBeCloseTo(500, 1);
+    expect(center.x + center.width / 2).toBeCloseTo(300, 1);
+  });
+
   it('round-trips Thai text exactly, with font size in pt and multiple stroke layers', async () => {
     const text: TextLayer = {
       ...base, id: 't1', name: '', role: 'text', type: 'text',

@@ -43,6 +43,7 @@ export type DialogName =
   | 'imageHub'
   | 'aiSign'
   | 'portrait'
+  | 'menu'
   | null;
 
 export type RightPanel = 'properties' | 'layers' | 'ai' | 'library' | 'job';

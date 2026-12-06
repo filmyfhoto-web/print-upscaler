@@ -213,12 +213,13 @@ export function createEmptyDocument(
   heightMm: number,
   dpi = 150,
   bleedMm = 3,
+  safeMm?: number,
 ): DesignDocument {
   return parseDocument({
     name,
     size: { widthMm, heightMm, dpi },
     bleedMm,
-    safeMm: Math.max(5, Math.round(Math.min(widthMm, heightMm) * 0.03)),
+    safeMm: safeMm ?? Math.max(5, Math.round(Math.min(widthMm, heightMm) * 0.03)),
     background: '#FFFFFF',
     layers: [],
   });

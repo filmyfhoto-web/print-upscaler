@@ -609,3 +609,17 @@ label.attach { position: relative; }
 .side-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
 .side-dot.partial { background: #f5b84a; }
 .side-dot.planned { background: #6b8299; }
+.saved-styles { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.saved-style-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.saved-style { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 8px; background: #1f2d3d; overflow: hidden; }
+.saved-style > button:first-child { border: 0; background-color: transparent; background-clip: text; -webkit-background-clip: text; font-size: 15px; padding: 4px 8px; cursor: pointer; paint-order: stroke fill; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saved-style > .x { border: 0; border-left: 1px solid #ffffff33; background: transparent; color: #fff; padding: 4px 7px; cursor: pointer; }
+.saved-style > .x:hover { background: #c92a2a; }
+.saved-styles .row input { flex: 1; min-width: 0; }
+.menu-items { width: 100%; font-family: 'Sarabun UI', 'Sarabun', sans-serif; font-size: 14px; line-height: 1.5; resize: vertical; border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: var(--white); color: var(--ink); }
+.menu-themes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.menu-themes button { display: flex; flex-direction: column; align-items: center; gap: 0; padding: 6px 2px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-family: 'Kanit', sans-serif; }
+.menu-themes button.on { outline: 2px solid var(--blue); outline-offset: 2px; }
+.menu-themes small { font-size: 10px; opacity: .85; font-family: 'Sarabun UI', sans-serif; }
+.menu-dlg .seg { flex-wrap: wrap; }
+.portrait-side > * { flex-shrink: 0; }

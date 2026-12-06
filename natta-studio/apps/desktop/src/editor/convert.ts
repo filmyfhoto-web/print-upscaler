@@ -202,6 +202,10 @@ export async function layerToObject(l: Layer, resolve: AssetResolver): Promise<F
         curve: l.curve,
       });
       t.setControlsVisibility(TEXT_CONTROLS);
+      // IText กว้างเท่าตัวข้อความจริง: ข้อความชิดซ้าย/ขวาต้องยึดขอบซ้าย/ขวาของกรอบ (ไม่ใช่กึ่งกลาง)
+      if (!l.rotation && l.textAlign !== 'center' && t.width > 0 && Math.abs(t.width - l.width) > 0.5) {
+        t.set({ left: l.textAlign === 'left' ? l.x + t.width / 2 : l.x + l.width - t.width / 2 });
+      }
       o = t;
       break;
     }

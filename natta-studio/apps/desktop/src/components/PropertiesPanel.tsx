@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Layer, TextLayer, ShapeLayer, ImageLayer, TextStroke, Shadow, ImageAdjust, ImageProcessOp } from '@natta/shared';
-import { effectiveDpi, findOrphanMarks, normalizeThai, formatLength, scaleForTargetDpi, upscaledSize, maxUpscaleStrength, clampUpscaleStrength, defaultUpscaleStrength, exceedsUpscaleOutput, AI_UPSCALE_MAX_SCALE, AI_UPSCALE_MAX_TOTAL, AI_UPSCALE_MAX_OUTPUT_MP, TEXT_STYLE_PRESETS, textStyleValues, fillToCss } from '@natta/shared';
+import { effectiveDpi, findOrphanMarks, normalizeThai, formatLength, scaleForTargetDpi, upscaledSize, maxUpscaleStrength, clampUpscaleStrength, defaultUpscaleStrength, exceedsUpscaleOutput, AI_UPSCALE_MAX_SCALE, AI_UPSCALE_MAX_TOTAL, AI_UPSCALE_MAX_OUTPUT_MP, TEXT_STYLE_PRESETS, textStyleValues, fillToCss, captureTextStyle, savedTextStyleValues, newId, type SavedTextStyle } from '@natta/shared';
 import { useEditor } from '../hooks';
 import { fonts } from '../editor/fonts';
 import { Field, NumberInput, ColorInput, FillEditor, Section } from './ui';
@@ -8,6 +8,7 @@ import { useApp, reportError, runBusy } from '../store/app';
 import { processAsset, aiImageEdit, assetIdFromSrc } from '../lib/imagetools';
 import { setBackgroundFromFile } from '../commands';
 import { MaskPainter } from '../dialogs/MaskPainter';
+import { addSavedStyle, loadSavedStyles, onSavedStylesChange, removeSavedStyle } from '../lib/textstyles';
 
 const WEIGHT_LABEL: Record<number, string> = { 100: 'บางมาก', 200: 'บาง', 300: 'เบา', 400: 'ปกติ', 500: 'กลาง', 600: 'กึ่งหนา', 700: 'หนา', 800: 'หนามาก', 900: 'ดำ' };
 
@@ -200,6 +201,86 @@ function GeometrySection({ layer }: { layer: Layer }) {
   );
 }
 
+/** สไตล์ที่ผู้ใช้บันทึกเอง: บันทึกจากข้อความที่เลือก → กดใช้กับข้อความอื่นได้ทุกงาน */
+function SavedStyles({ layer }: { layer: TextLayer }) {
+  const { ed } = useEditor();
+  const [list, setList] = useState<SavedTextStyle[]>(loadSavedStyles);
+  const [naming, setNaming] = useState<string | null>(null);
+  useEffect(() => onSavedStylesChange(() => setList(loadSavedStyles())), []);
+  if (!ed) return null;
+  const toast = useApp.getState().toast;
+  const save = () => {
+    const name = (naming ?? '').trim();
+    if (!name) return toast('error', 'ตั้งชื่อสไตล์ก่อนบันทึก');
+    try {
+      if (!addSavedStyle(captureTextStyle(layer, name, newId('ts')))) return toast('error', 'บันทึกได้สูงสุด 24 สไตล์ — ลบสไตล์ที่ไม่ใช้ก่อน');
+    } catch (e) {
+      return reportError(e);
+    }
+    setNaming(null);
+    toast('success', `บันทึกสไตล์ "${name}" แล้ว (ใช้ได้ทุกงานในเครื่องนี้)`);
+  };
+  const apply = (st: SavedTextStyle) => {
+    const v = savedTextStyleValues(st, layer.fontSize);
+    void ed
+      .updateText({ fontFamily: v.fontFamily, fontWeight: v.fontWeight, fontStyle: v.fontStyle, charSpacing: v.charSpacing, lineHeight: v.lineHeight, fill: v.fill, strokes: v.strokes })
+      .then(() => ed.updateAppearance({ shadow: v.shadow }))
+      .catch(reportError);
+  };
+  return (
+    <div className="saved-styles">
+      <div className="muted small">สไตล์ของฉัน</div>
+      {list.length > 0 && (
+        <div className="saved-style-list">
+          {list.map((st) => (
+            <span key={st.id} className="saved-style">
+              <button
+                title={`ใช้สไตล์ "${st.label}" — ฟอนต์ ${st.fontFamily} + สี + เส้นขอบ + เงา + ระยะตัวอักษร`}
+                onClick={() => apply(st)}
+                style={{
+                  fontFamily: st.fontFamily,
+                  fontWeight: st.fontWeight as number,
+                  backgroundImage: typeof st.fill === 'string' ? undefined : fillToCss(st.fill),
+                  color: typeof st.fill === 'string' ? st.fill : 'transparent',
+                  WebkitTextStroke: st.strokes[0] ? `1px ${st.strokes[0].color}` : undefined,
+                }}
+              >
+                {st.label}
+              </button>
+              <button className="x" title={`ลบสไตล์ "${st.label}"`} aria-label={`ลบสไตล์ ${st.label}`} onClick={() => removeSavedStyle(st.id)}>
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      {naming === null ? (
+        <button className="btn small" onClick={() => setNaming('')}>
+          ＋ บันทึกสไตล์ของข้อความนี้
+        </button>
+      ) : (
+        <div className="row">
+          <input
+            type="text"
+            autoFocus
+            maxLength={40}
+            placeholder="ชื่อสไตล์ เช่น ป้ายร้านทอง"
+            value={naming}
+            onChange={(e) => setNaming(e.target.value)}
+            onKeyDown={(e) => (e.key === 'Enter' ? save() : e.key === 'Escape' && setNaming(null))}
+          />
+          <button className="btn small primary" onClick={save}>
+            บันทึก
+          </button>
+          <button className="btn small" onClick={() => setNaming(null)}>
+            ยกเลิก
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function TextSection({ layer }: { layer: TextLayer }) {
   const { ed } = useEditor();
   const families = useFontList();
@@ -309,6 +390,7 @@ function TextSection({ layer }: { layer: TextLayer }) {
             </button>
           ))}
         </div>
+        <SavedStyles layer={layer} />
       </Section>
       <Section title="สีตัวอักษร">
         <FillEditor value={layer.fill} onChange={(f) => f && void ed.updateText({ fill: f })} />

@@ -22,3 +22,4 @@ export * from './vectorize';
 export * from './portrait';
 export * from './ai-prompt';
 export * from './textstyles';
+export * from './menu';

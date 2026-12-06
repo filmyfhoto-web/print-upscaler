@@ -9,27 +9,49 @@ export interface SizePreset {
   heightMm: number;
   defaultDpi: number;
   group: 'ไวนิล/ป้ายใหญ่' | 'กระดาษ' | 'โปสเตอร์/ภาพ' | 'นามบัตร/สติ๊กเกอร์';
+  /** ระยะตัดตก (มม.) ถ้าไม่กำหนด ใช้ค่ามาตรฐานของกลุ่ม */
+  bleedMm?: number;
+  /** ระยะปลอดภัย (มม.) ถ้าไม่กำหนด คำนวณจากขนาดงาน */
+  safeMm?: number;
 }
+
+/** ไวนิล: เผื่อตัดตก/พับขอบ 3 ซม. และเว้นจากขอบ 6 ซม. (พื้นที่เจาะตาไก่/เย็บขอบ) */
+export const VINYL_BLEED_MM = 30;
+export const VINYL_SAFE_MM = 60;
 
 /** ขนาดงานมาตรฐานที่ใช้บ่อยในร้าน */
 export const SIZE_PRESETS: SizePreset[] = [
-  { id: 'v240x120', label: 'ไวนิล 240 × 120 ซม.', widthMm: 2400, heightMm: 1200, defaultDpi: 100, group: 'ไวนิล/ป้ายใหญ่' },
-  { id: 'v250x150', label: 'ไวนิล 250 × 150 ซม.', widthMm: 2500, heightMm: 1500, defaultDpi: 100, group: 'ไวนิล/ป้ายใหญ่' },
-  { id: 'v300x100', label: 'ไวนิล 300 × 100 ซม.', widthMm: 3000, heightMm: 1000, defaultDpi: 100, group: 'ไวนิล/ป้ายใหญ่' },
-  { id: 'v500x300', label: 'ไวนิล 500 × 300 ซม.', widthMm: 5000, heightMm: 3000, defaultDpi: 72, group: 'ไวนิล/ป้ายใหญ่' },
-  { id: 'v600x120', label: 'ไวนิล 600 × 120 ซม.', widthMm: 6000, heightMm: 1200, defaultDpi: 72, group: 'ไวนิล/ป้ายใหญ่' },
-  { id: 'v120x240', label: 'ไวนิลแนวตั้ง 120 × 240 ซม.', widthMm: 1200, heightMm: 2400, defaultDpi: 100, group: 'ไวนิล/ป้ายใหญ่' },
+  { id: 'v240x120', label: 'ไวนิล 240 × 120 ซม.', widthMm: 2400, heightMm: 1200, defaultDpi: 100, group: 'ไวนิล/ป้ายใหญ่', bleedMm: VINYL_BLEED_MM, safeMm: VINYL_SAFE_MM },
+  { id: 'v250x150', label: 'ไวนิล 250 × 150 ซม.', widthMm: 2500, heightMm: 1500, defaultDpi: 100, group: 'ไวนิล/ป้ายใหญ่', bleedMm: VINYL_BLEED_MM, safeMm: VINYL_SAFE_MM },
+  { id: 'v300x100', label: 'ไวนิล 300 × 100 ซม.', widthMm: 3000, heightMm: 1000, defaultDpi: 100, group: 'ไวนิล/ป้ายใหญ่', bleedMm: VINYL_BLEED_MM, safeMm: VINYL_SAFE_MM },
+  { id: 'v500x300', label: 'ไวนิล 500 × 300 ซม.', widthMm: 5000, heightMm: 3000, defaultDpi: 72, group: 'ไวนิล/ป้ายใหญ่', bleedMm: VINYL_BLEED_MM, safeMm: VINYL_SAFE_MM },
+  { id: 'v600x120', label: 'ไวนิล 600 × 120 ซม.', widthMm: 6000, heightMm: 1200, defaultDpi: 72, group: 'ไวนิล/ป้ายใหญ่', bleedMm: VINYL_BLEED_MM, safeMm: VINYL_SAFE_MM },
+  { id: 'v120x240', label: 'ไวนิลแนวตั้ง 120 × 240 ซม.', widthMm: 1200, heightMm: 2400, defaultDpi: 100, group: 'ไวนิล/ป้ายใหญ่', bleedMm: VINYL_BLEED_MM, safeMm: VINYL_SAFE_MM },
   { id: 'rollup', label: 'โรลอัพ 80 × 200 ซม.', widthMm: 800, heightMm: 2000, defaultDpi: 150, group: 'ไวนิล/ป้ายใหญ่' },
   { id: 'a4', label: 'A4 (21 × 29.7 ซม.)', widthMm: 210, heightMm: 297, defaultDpi: 300, group: 'กระดาษ' },
   { id: 'a3', label: 'A3 (29.7 × 42 ซม.)', widthMm: 297, heightMm: 420, defaultDpi: 300, group: 'กระดาษ' },
   { id: 'a2', label: 'A2 (42 × 59.4 ซม.)', widthMm: 420, heightMm: 594, defaultDpi: 200, group: 'กระดาษ' },
   { id: 'a1', label: 'A1 (59.4 × 84.1 ซม.)', widthMm: 594, heightMm: 841, defaultDpi: 150, group: 'กระดาษ' },
-  { id: 'p12x18', label: '12 × 18 นิ้ว', widthMm: 12 * MM_PER_INCH, heightMm: 18 * MM_PER_INCH, defaultDpi: 300, group: 'โปสเตอร์/ภาพ' },
+  { id: 'p12x18', label: '12 × 18 นิ้ว (ภาพหน้าศพ)', widthMm: 12 * MM_PER_INCH, heightMm: 18 * MM_PER_INCH, defaultDpi: 300, group: 'โปสเตอร์/ภาพ' },
   { id: 'p16x20', label: '16 × 20 นิ้ว', widthMm: 16 * MM_PER_INCH, heightMm: 20 * MM_PER_INCH, defaultDpi: 300, group: 'โปสเตอร์/ภาพ' },
   { id: 'p20x30', label: '20 × 30 นิ้ว', widthMm: 20 * MM_PER_INCH, heightMm: 30 * MM_PER_INCH, defaultDpi: 200, group: 'โปสเตอร์/ภาพ' },
   { id: 'card', label: 'นามบัตร 9 × 5.5 ซม.', widthMm: 90, heightMm: 55, defaultDpi: 300, group: 'นามบัตร/สติ๊กเกอร์' },
+  { id: 'sticker13x19', label: 'แผ่นสติ๊กเกอร์ 13 × 19 นิ้ว', widthMm: 13 * MM_PER_INCH, heightMm: 19 * MM_PER_INCH, defaultDpi: 300, group: 'นามบัตร/สติ๊กเกอร์' },
   { id: 'sticker10', label: 'สติ๊กเกอร์ 10 × 10 ซม.', widthMm: 100, heightMm: 100, defaultDpi: 300, group: 'นามบัตร/สติ๊กเกอร์' },
 ];
+
+/** ระยะปลอดภัยมาตรฐาน: 3% ของด้านสั้น (อย่างน้อย 5 มม.) */
+export function defaultSafeMm(widthMm: number, heightMm: number): number {
+  return Math.max(5, Math.round(Math.min(widthMm, heightMm) * 0.03));
+}
+
+/** ระยะตัดตก/ปลอดภัยของขนาดมาตรฐาน (ใช้ตอนสร้างงานใหม่) */
+export function presetMargins(p: Pick<SizePreset, 'group' | 'widthMm' | 'heightMm' | 'bleedMm' | 'safeMm'>): { bleedMm: number; safeMm: number } {
+  return {
+    bleedMm: p.bleedMm ?? (p.group === 'ไวนิล/ป้ายใหญ่' ? 5 : 3),
+    safeMm: p.safeMm ?? defaultSafeMm(p.widthMm, p.heightMm),
+  };
+}
 
 export const MIN_DPI = 72;
 export const MAX_DPI = 300;
@@ -135,7 +157,7 @@ function bbox(l: Layer) {
  * - Effective DPI ของภาพแต่ละรูป
  * - ฟอนต์ครบหรือไม่
  * - ข้อความต้นฉบับครบทุกตัวอักษร และสระ/วรรณยุกต์ถูกตำแหน่ง
- * - วัตถุสำคัญอยู่ใน Safe Zone
+ * - วัตถุสำคัญอยู่ใน Safe Zone / ข้อความล้นขอบงาน
  */
 export function preflight(doc: DesignDocument, ctx: PreflightContext): PreflightIssue[] {
   const issues: PreflightIssue[] = [];
@@ -207,7 +229,19 @@ export function preflight(doc: DesignDocument, ctx: PreflightContext): Preflight
     }
     if (l.role !== 'background' && l.rotation === 0 && (l.type === 'text' || l.role === 'logo')) {
       const b = bbox(l);
-      if (b.x1 < safe.x1 - 0.01 || b.y1 < safe.y1 - 0.01 || b.x2 > safe.x2 + 0.01 || b.y2 > safe.y2 + 0.01) {
+      const W = doc.size.widthMm;
+      const H = doc.size.heightMm;
+      if (l.type === 'text' && (b.x1 < -0.5 || b.y1 < -0.5 || b.x2 > W + 0.5 || b.y2 > H + 0.5)) {
+        const out = b.x2 <= 0 || b.y2 <= 0 || b.x1 >= W || b.y1 >= H;
+        issues.push({
+          level: out ? 'error' : 'warning',
+          code: 'text-outside',
+          layerId: l.id,
+          message: out
+            ? `ข้อความ "${l.text.slice(0, 20)}" อยู่นอกขอบงานทั้งหมด จะไม่ถูกพิมพ์`
+            : `ข้อความ "${l.text.slice(0, 20)}" ล้นออกนอกขอบงาน ส่วนที่เกินจะถูกตัดหาย`,
+        });
+      } else if (b.x1 < safe.x1 - 0.01 || b.y1 < safe.y1 - 0.01 || b.x2 > safe.x2 + 0.01 || b.y2 > safe.y2 + 0.01) {
         issues.push({ level: 'warning', code: 'safe-zone', layerId: l.id, message: `"${l.name || l.id}" อยู่นอก Safe Zone (${doc.safeMm} มม.) อาจถูกตัดหรือเจาะตาไก่ทับ` });
       }
     }
