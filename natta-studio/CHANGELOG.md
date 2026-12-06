@@ -41,3 +41,4 @@
 - `ADMIN_RESET_PASSWORD=true` (ใหม่): ตั้งรหัสผ่านของ `ADMIN_USERNAME` ใหม่จาก `ADMIN_PASSWORD` ตอนเริ่มเซิร์ฟเวอร์ — เดิม `ADMIN_PASSWORD` ใช้เฉพาะตอนสร้าง admin ครั้งแรก แก้ทีหลังไม่มีผล (`apps/server/src/auth.ts`, `config.ts`, `index.ts`)
 - `CORS_ORIGINS` ไม่สนใจ `/` ท้ายลิงก์แล้ว (เดิมใส่ `https://...onrender.com/` จะเชื่อมต่อไม่ได้)
 - เทสต์ใหม่ใน `apps/server/test/api.test.ts`
+- หน้าเข้าสู่ระบบ: ถ้าเซิร์ฟเวอร์ทำงานอยู่แต่ CORS ไม่อนุญาต จะบอกชัดว่าต้องใส่ลิงก์ไหนใน `CORS_ORIGINS` (`apps/desktop/src/lib/net-error.ts` + เทสต์)

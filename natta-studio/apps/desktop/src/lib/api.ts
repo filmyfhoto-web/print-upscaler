@@ -1,3 +1,4 @@
+import { connectionErrorMessage, serverReachable } from './net-error';
 import type {
   AssetInfo,
   AssetKind,
@@ -77,7 +78,8 @@ class ApiClient {
     try {
       res = await fetch(`${this.baseUrl}/api${path}`, { ...init, headers });
     } catch {
-      throw new ApiError(0, `เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ (${this.baseUrl}) กรุณาตรวจสอบอินเทอร์เน็ตหรือการตั้งค่าเซิร์ฟเวอร์`);
+      const origin = typeof location !== 'undefined' ? location.origin : null;
+      throw new ApiError(0, connectionErrorMessage(this.baseUrl, await serverReachable(this.baseUrl), origin));
     }
     if (!res.ok) {
       const body = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
