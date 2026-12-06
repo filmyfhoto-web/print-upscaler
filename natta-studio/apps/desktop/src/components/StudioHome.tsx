@@ -84,7 +84,7 @@ export function StudioSidebar(props: { group: ModuleGroup | 'all'; onGroup: (g: 
               >
                 <span className="ico">{m.icon}</span>
                 <span className="lbl">{m.label}</span>
-                {m.status !== 'ready' && <span className={`badge ${m.status}`}>{m.status === 'partial' ? 'บางส่วน' : `P${m.phase}`}</span>}
+                {m.status !== 'ready' && <span className={`side-dot ${m.status}`} aria-label={STATUS_LABEL[m.status]} />}
               </button>
             ))}
           </div>
@@ -92,6 +92,12 @@ export function StudioSidebar(props: { group: ModuleGroup | 'all'; onGroup: (g: 
       })}
     </nav>
   );
+}
+
+/** คำอธิบายสั้นบนการ์ด (ประโยคแรก) — รายละเอียดเต็มและข้อจำกัดดูได้จากคำแนะนำเมื่อชี้ที่การ์ด */
+export function shortNote(note: string): string {
+  const first = note.split(/ — | · |: /)[0]!.trim();
+  return first.length > 90 ? `${first.slice(0, 88)}…` : first;
 }
 
 export function ModuleGrid(props: { group: ModuleGroup | 'all'; modules: StudioModule[] }) {
@@ -106,14 +112,14 @@ export function ModuleGrid(props: { group: ModuleGroup | 'all'; modules: StudioM
             <h3>{g.label}</h3>
             <div className="module-cards">
               {items.map((m) => (
-                <button key={m.id} className={`module-card ${m.status}`} disabled={m.status === 'planned'} onClick={() => void runModule(m)}>
+                <button key={m.id} className={`module-card ${m.status}`} disabled={m.status === 'planned'} title={`${STATUS_LABEL[m.status]} — ${m.note}`} onClick={() => void runModule(m)}>
                   <div className="row">
                     <span className="ico">{m.icon}</span>
                     <strong>{m.label}</strong>
                     <span className="spacer" />
                     <span className={`badge ${m.status}`}>{STATUS_LABEL[m.status]}{m.status === 'planned' && m.phase ? ` · Phase ${m.phase}` : ''}</span>
                   </div>
-                  <div className="muted small">{m.note}</div>
+                  <div className="muted small card-note">{shortNote(m.note)}</div>
                 </button>
               ))}
             </div>
