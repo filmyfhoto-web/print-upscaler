@@ -526,6 +526,13 @@ function ImageSection({ layer }: { layer: ImageLayer }) {
         >
           ✂ สร้างเส้นไดคัท (สติกเกอร์)
         </button>
+        <button
+          className="btn small"
+          title="ลบฝุ่น/รอยขีด แก้ภาพซีด/อมเหลือง ลดเกรน ปรับชัด — ทำในเครื่อง ไม่สร้างใบหน้าใหม่"
+          onClick={() => useApp.getState().openDialog('restore', { layerId: layer.id })}
+        >
+          🩹 ซ่อมภาพเก่า
+        </button>
       </Section>
       <Section title="ปรับแสงและสี (แก้ไขย้อนกลับได้)">
         {(['brightness', 'contrast', 'saturation'] as const).map((k) => (

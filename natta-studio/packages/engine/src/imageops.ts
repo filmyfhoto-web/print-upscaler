@@ -2,6 +2,7 @@ import sharp from 'sharp';
 import { removeBackgroundAi } from './matting';
 import { upscaleAi, UPSCALE_MAX_TOTAL } from './superres';
 import { eraseRegions } from './textregion';
+import { removeDust, whiteBalance } from './restore';
 
 /**
  * การปรับแต่งภาพ (ทำในเครื่อง/เซิร์ฟเวอร์ ไม่ส่งภาพออกภายนอก)
@@ -22,6 +23,10 @@ export type ImageOp =
   | { op: 'removeBackgroundColor'; tolerance?: number; feather?: number }
   /** ตัดคนออกจากฉากด้วยโมเดล MODNet ในเครื่อง (ไม่สร้างพิกเซลใหม่) */
   | { op: 'removeBackgroundAi' }
+  /** ลบฝุ่น/คราบเล็ก ๆ และรอยขีดบาง ๆ (แทนเฉพาะจุดด้วยค่ากลางรอบข้าง ไม่สร้างรายละเอียดใหม่) */
+  | { op: 'removeDust'; strength?: 1 | 2 | 3; scratches?: boolean }
+  /** แก้ภาพซีด/อมสี (gray-world) strength 0–1 */
+  | { op: 'whiteBalance'; strength?: number }
   | { op: 'extendCanvas'; top: number; right: number; bottom: number; left: number; mode: 'mirror' | 'edge' | 'blur' | 'color'; color?: string };
 
 export const MAX_OUTPUT_PIXELS = 400_000_000;
@@ -85,6 +90,10 @@ async function applyOne(buf: Buffer, op: ImageOp): Promise<Buffer> {
       return eraseRegions(buf, op.rects.slice(0, 200));
     case 'removeBackgroundAi':
       return removeBackgroundAi(buf);
+    case 'removeDust':
+      return (await removeDust(buf, { strength: op.strength, scratches: op.scratches })).data;
+    case 'whiteBalance':
+      return whiteBalance(buf, op.strength ?? 1);
     case 'removeBackgroundColor':
       return removeBackgroundByEdgeFlood(buf, op.tolerance ?? 32, op.feather ?? 1.2);
     case 'extendCanvas': {

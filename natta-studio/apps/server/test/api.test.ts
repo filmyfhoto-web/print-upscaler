@@ -323,6 +323,14 @@ describe('image processing & print export', () => {
     expect([r.body.asset.width, r.body.asset.height]).toEqual([2400, 1600]);
   });
 
+  it('restores old photos (dust + colour cast) and rejects bad restore options', async () => {
+    const ok = await request(app).post('/api/image/process').set('Authorization', `Bearer ${empToken}`).send({ assetId: photoId, ops: [{ op: 'removeDust', strength: 2, scratches: true }, { op: 'whiteBalance', strength: 0.8 }] });
+    expect(ok.status).toBe(201);
+    expect([ok.body.asset.width, ok.body.asset.height]).toEqual([1200, 800]);
+    const bad = await request(app).post('/api/image/process').set('Authorization', `Bearer ${empToken}`).send({ assetId: photoId, ops: [{ op: 'removeDust', strength: 9 }] });
+    expect(bad.status).toBe(400);
+  });
+
   // ใช้โมเดลที่แคชไว้ใน natta-studio/models (ดาวน์โหลดตอน build) — ถ้าไม่มีจะข้าม (ไม่ดาวน์โหลดระหว่างเทสต์)
   setModelDir(path.resolve(__dirname, '../../../models'));
   it.skipIf(!fs.existsSync(mattingModelPath()))('cuts a person out with the local AI matting model via /api/image/process', async () => {

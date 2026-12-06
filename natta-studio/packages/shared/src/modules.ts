@@ -16,7 +16,7 @@ export type ModuleAction =
   | { kind: 'newDocument' }
   | { kind: 'templates'; category?: string }
   | { kind: 'photoEdit'; panel?: 'properties' | 'ai' }
-  | { kind: 'openDialog'; dialog: 'projects' | 'settings' | 'users' | 'fonts' | 'idPhoto' | 'upscale' | 'vectorize' | 'imposition' | 'batch' | 'stamp' }
+  | { kind: 'openDialog'; dialog: 'projects' | 'settings' | 'users' | 'fonts' | 'idPhoto' | 'upscale' | 'vectorize' | 'imposition' | 'batch' | 'stamp' | 'restore' }
   | { kind: 'library' }
   | { kind: 'none' };
 
@@ -59,7 +59,7 @@ export const STUDIO_MODULES: StudioModule[] = [
   { id: 'outfit', group: 'photo', label: 'เปลี่ยนชุด', icon: '👔', status: 'planned', phase: 2, note: 'เปลี่ยนชุดด้วย AI โดยรักษาใบหน้าต้นฉบับ 100% (ต้องมี Image Provider)', action: none },
   { id: 'graduation', group: 'photo', label: 'ภาพรับปริญญา', icon: '🎓', status: 'planned', phase: 2, note: 'ชุดครุย ฉาก และกรอบภาพรับปริญญา', action: none },
   { id: 'memorial', group: 'photo', label: 'ภาพหน้าศพ', icon: '🕯', status: 'partial', phase: 2, note: 'มีเทมเพลตภาพหน้าศพ — ยังไม่มีขั้นตอนเฉพาะ (เปลี่ยนชุด/ฉากอัตโนมัติ)', action: { kind: 'templates', category: 'memorial' } },
-  { id: 'restore', group: 'photo', label: 'ซ่อมภาพเก่า', icon: '🩹', status: 'planned', phase: 4, note: 'ลบรอยขีดข่วน/คราบ ด้วย AI — ต้องติดตั้งโมเดลหรือใช้ Image Provider', action: none },
+  { id: 'restore', group: 'photo', label: 'ซ่อมภาพเก่า', icon: '🩹', status: 'partial', note: 'ลบฝุ่น/คราบจุดและรอยขีดบาง ๆ (แทนเฉพาะจุดจากพิกเซลรอบข้าง ข้ามบริเวณตา/ปาก) ลดเกรน แก้ภาพซีด/อมเหลือง ทำขาวดำ ปรับชัด/ขยายด้วย AI ในเครื่อง (จำกัด 60%) เทียบก่อน/หลัง — ทำในเครื่อง ไม่มีค่าใช้จ่าย; ยังซ่อมรอยฉีกขาด/ส่วนที่หายไปขนาดใหญ่ และลงสีภาพขาวดำไม่ได้', action: { kind: 'openDialog', dialog: 'restore' } },
   { id: 'remove-bg', group: 'photo', label: 'ตัดฉากหลัง', icon: '✂', status: 'partial', phase: 4, note: 'ตัดคนออกจากฉากด้วย AI (MODNet ในเครื่อง ไม่มีค่าใช้จ่าย) และตัดพื้นสีเรียบ — ยังตัดสินค้า/สิ่งของด้วย AI ไม่ได้', action: { kind: 'photoEdit', panel: 'properties' } },
   { id: 'upscale', group: 'photo', label: 'ขยายภาพ', icon: '⤢', status: 'partial', phase: 4, note: 'ขยาย/ปรับชัดรูปถ่ายและงานป้าย ด้วย AI (Real-ESRGAN ในเครื่อง ไม่มีค่าใช้จ่าย) — รูปถ่ายสูงสุด ×4, ป้าย AI ×4 แล้วขยายต่อถึง ×16 กรอกขนาดป้าย (ล็อกสัดส่วน) 72–300 DPI, ปรับชัดโดยไม่ขยาย, เทียบก่อน/หลัง — ผลเป็นภาพ ไม่ใช่เวกเตอร์ · ยังไม่มีขยายหลายภาพพร้อมกัน/ซ่อมใบหน้า', action: { kind: 'openDialog', dialog: 'upscale' } },
 

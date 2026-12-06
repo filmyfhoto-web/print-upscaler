@@ -55,6 +55,8 @@ const ImageOpSchema: z.ZodType<ImageOp> = z.discriminatedUnion('op', [
   z.object({ op: z.literal('eraseRegions'), rects: z.array(z.object({ x: z.number().min(0), y: z.number().min(0), width: z.number().positive(), height: z.number().positive() })).min(1).max(200) }),
   z.object({ op: z.literal('removeBackgroundAi') }),
   z.object({ op: z.literal('removeBackgroundColor'), tolerance: z.number().min(1).max(200).optional(), feather: z.number().min(0).max(10).optional() }),
+  z.object({ op: z.literal('removeDust'), strength: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(), scratches: z.boolean().optional() }),
+  z.object({ op: z.literal('whiteBalance'), strength: z.number().min(0).max(1).optional() }),
   z.object({
     op: z.literal('extendCanvas'),
     top: z.number().min(0), right: z.number().min(0), bottom: z.number().min(0), left: z.number().min(0),

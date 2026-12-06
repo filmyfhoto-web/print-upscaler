@@ -41,6 +41,7 @@ export type DialogName =
   | 'batch'
   | 'stamp'
   | 'diecut'
+  | 'restore'
   | null;
 
 export type RightPanel = 'properties' | 'layers' | 'ai' | 'library' | 'job';

@@ -87,7 +87,9 @@ export interface ImageProcessOp {
     | 'removeBackgroundColor'
     | 'removeBackgroundAi'
     | 'extendCanvas'
-    | 'autoLevels';
+    | 'autoLevels'
+    | 'removeDust'
+    | 'whiteBalance';
   [key: string]: unknown;
 }
 

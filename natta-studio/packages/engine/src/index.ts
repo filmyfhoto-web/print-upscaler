@@ -7,3 +7,4 @@ export * from './matting';
 export * from './superres';
 export * from './textregion';
 export * from './vectorize';
+export * from './restore';
