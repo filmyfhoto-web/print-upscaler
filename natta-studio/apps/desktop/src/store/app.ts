@@ -33,6 +33,7 @@ export type DialogName =
   | 'saveTemplate'
   | 'shortcuts'
   | 'about'
+  | 'idPhoto'
   | null;
 
 export type RightPanel = 'properties' | 'layers' | 'ai' | 'library' | 'job';

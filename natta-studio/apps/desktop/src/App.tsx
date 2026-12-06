@@ -11,6 +11,7 @@ import { LeftToolbar } from './components/LeftToolbar';
 import { CanvasView } from './components/CanvasView';
 import { RightPanel } from './components/RightPanel';
 import { StatusBar } from './components/StatusBar';
+import { IdPhotoDialog } from './dialogs/IdPhotoDialog';
 import { NewDocumentDialog } from './dialogs/NewDocumentDialog';
 import { ExportDialog } from './dialogs/ExportDialog';
 import { TemplatesDialog } from './dialogs/TemplatesDialog';
@@ -244,6 +245,7 @@ export function App() {
       {s.dialog === 'saveTemplate' && <SaveTemplateDialog />}
       {s.dialog === 'shortcuts' && <ShortcutsDialog />}
       {s.dialog === 'about' && <AboutDialog />}
+      {s.dialog === 'idPhoto' && <IdPhotoDialog />}
       {s.busy && !s.progress && <div className="busy-overlay" />}
       <Toasts />
     </div>

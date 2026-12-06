@@ -16,7 +16,7 @@ export type ModuleAction =
   | { kind: 'newDocument' }
   | { kind: 'templates'; category?: string }
   | { kind: 'photoEdit'; panel?: 'properties' | 'ai' }
-  | { kind: 'openDialog'; dialog: 'projects' | 'settings' | 'users' | 'fonts' }
+  | { kind: 'openDialog'; dialog: 'projects' | 'settings' | 'users' | 'fonts' | 'idPhoto' }
   | { kind: 'library' }
   | { kind: 'none' };
 
@@ -55,7 +55,7 @@ export const STUDIO_MODULES: StudioModule[] = [
 
   // ----- PHOTO STUDIO -----
   { id: 'photo-ai', group: 'photo', label: 'แต่งภาพ AI', icon: '✨', status: 'partial', note: 'ปรับแสง/คม/ลดนอยส์ (ไม่ใช้ AI) และแก้บางส่วน/ขยายฉากด้วย AI (ต้องตั้งค่า Image Provider)', action: { kind: 'photoEdit', panel: 'properties' } },
-  { id: 'id-photo', group: 'photo', label: 'รูปติดบัตร', icon: '🪪', status: 'planned', phase: 2, note: 'ขนาด 1/1.5/2 นิ้ว เปลี่ยนฉากหลัง จัดหลายรูปต่อแผ่น', action: none },
+  { id: 'id-photo', group: 'photo', label: 'รูปติดบัตร', icon: '🪪', status: 'partial', phase: 2, note: 'ครอปตามขนาด 1/1.5/2 นิ้ว/พาสปอร์ต เปลี่ยนสีฉาก จัดหลายรูปต่อแผ่นพร้อมเส้นตัด — ตัดฉากได้เฉพาะพื้นสีเรียบ ยังไม่มีตรวจจับใบหน้าอัตโนมัติ', action: { kind: 'openDialog', dialog: 'idPhoto' } },
   { id: 'outfit', group: 'photo', label: 'เปลี่ยนชุด', icon: '👔', status: 'planned', phase: 2, note: 'เปลี่ยนชุดด้วย AI โดยรักษาใบหน้าต้นฉบับ 100% (ต้องมี Image Provider)', action: none },
   { id: 'graduation', group: 'photo', label: 'ภาพรับปริญญา', icon: '🎓', status: 'planned', phase: 2, note: 'ชุดครุย ฉาก และกรอบภาพรับปริญญา', action: none },
   { id: 'memorial', group: 'photo', label: 'ภาพหน้าศพ', icon: '🕯', status: 'partial', phase: 2, note: 'มีเทมเพลตภาพหน้าศพ — ยังไม่มีขั้นตอนเฉพาะ (เปลี่ยนชุด/ฉากอัตโนมัติ)', action: { kind: 'templates', category: 'memorial' } },
