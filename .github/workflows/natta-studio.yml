@@ -6,6 +6,11 @@ on:
   pull_request:
     paths: ['natta-studio/**', '.github/workflows/natta-studio.yml']
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'สร้าง GitHub Release พร้อมไฟล์ติดตั้ง ด้วยแท็กนี้ (เช่น natta-studio-v4.0.0) — เว้นว่าง = ไม่สร้าง'
+        required: false
+        default: ''
 
 defaults:
   run:
@@ -51,12 +56,20 @@ jobs:
             script: dist:win
           - os: macos-latest
             script: dist:mac
+          # Mac รุ่น Intel (x64) — ถ้า runner ไม่มีให้ใช้ จะไม่ทำให้ทั้งชุดล้ม
+          - os: macos-15-intel
+            script: dist:mac
+            optional: true
           - os: ubuntu-latest
             script: dist:linux
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.optional == true }}
     env:
       # ยังไม่มีใบรับรอง code signing — ไฟล์ที่ได้ไม่ได้ลงนาม (ดู README)
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      # ที่อยู่ Backend เริ่มต้นของแอป (ตั้งที่ Settings → Secrets and variables → Actions → Variables: NATTA_SERVER_URL)
+      # ไม่ตั้ง = แอปถามที่อยู่เซิร์ฟเวอร์ตอนเข้าสู่ระบบครั้งแรก
+      VITE_DEFAULT_SERVER_URL: ${{ vars.NATTA_SERVER_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -75,3 +88,29 @@ jobs:
             natta-studio/apps/desktop/release/*.zip
             natta-studio/apps/desktop/release/*.AppImage
           if-no-files-found: error
+
+  release:
+    name: GitHub Release
+    needs: desktop
+    if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          [[ "$TAG" =~ ^natta-studio-v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "แท็กต้องเป็นรูปแบบ natta-studio-vX.Y.Z"; exit 1; }
+          ls -la dist
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "NATTA AI DESIGN STUDIO ${TAG#natta-studio-}" --notes-file natta-studio/docs/RELEASE_NOTES.md

@@ -1,6 +1,6 @@
 {
   "name": "@natta/desktop",
-  "version": "0.1.0",
+  "version": "4.0.0",
   "private": true,
   "type": "module",
   "description": "NATTA AI DESIGN STUDIO desktop app",

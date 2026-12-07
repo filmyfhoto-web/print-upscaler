@@ -104,6 +104,8 @@ npm run dist:linux    # บน Linux  → *.AppImage
 
 ## Deploy บน Render
 
+> เช็กลิสต์ขึ้นระบบจริงแบบทีละขั้น (Render + ติดตั้งแอป Win/Mac + ออกเวอร์ชันใหม่): [`docs/GO_LIVE.md`](docs/GO_LIVE.md)
+
 ไฟล์ `render.yaml` ที่ root ของ repo สร้างบริการใหม่ 3 ตัว (ไม่แตะของเดิม):
 - `natta-studio-api` — Backend (Node)
 - `natta-studio-web` — หน้าเว็บ (Static) ชี้ไปที่ API อัตโนมัติผ่าน `VITE_DEFAULT_SERVER_URL`

@@ -482,3 +482,18 @@
 ### ข้อจำกัด
 - ความกว้างตัวอักษรในป้ายเมนูประมาณการ (ไม่วัดจากฟอนต์จริง) จึงเผื่อที่ไว้ — ชื่อยาวมากอาจได้ตัวเล็กกว่าที่จำเป็นเล็กน้อย
 - สไตล์ของฉันยังไม่ซิงก์ข้ามเครื่อง/ผู้ใช้
+
+## V4.0.0 — เตรียมขึ้นระบบจริง
+### เพิ่ม
+- **คู่มือขึ้นระบบจริง** `docs/GO_LIVE.md`: ตั้งค่า Render ทีละขั้น (branch `main`, ค่าที่ต้องกรอก, งบ AI, ลบ `ADMIN_RESET_PASSWORD`, ตรวจระบบ, สำรองข้อมูล),
+  ติดตั้งแอป Windows/macOS (ไฟล์ยังไม่ลงนาม — วิธีผ่านคำเตือน), เชื่อมเซิร์ฟเวอร์, วิธีออกเวอร์ชันใหม่
+- **GitHub Release อัตโนมัติ**: Actions → Run workflow → ใส่ `release_tag` (เช่น `natta-studio-v4.0.0`) → build Windows/macOS/Linux แล้วสร้าง Release พร้อมไฟล์ติดตั้ง (`docs/RELEASE_NOTES.md`)
+- build macOS เครื่อง Intel (x64) เพิ่มจาก Apple Silicon (ถ้า runner ของ GitHub ไม่พร้อม จะข้ามโดยไม่ทำให้ทั้งชุดล้ม)
+- ตัวแปร Actions `NATTA_SERVER_URL` (ไม่บังคับ): ตั้งที่อยู่ Backend เริ่มต้นในแอปตอน build
+
+### แก้ไข
+- เวอร์ชันแอปเดสก์ท็อป 0.1.0 → **4.0.0**
+
+### แก้ไขไฟล์
+- ใหม่: `docs/GO_LIVE.md`, `docs/RELEASE_NOTES.md`
+- แก้: `.github/workflows/natta-studio.yml`, `apps/desktop/package.json`, `package-lock.json`, `README.md`
