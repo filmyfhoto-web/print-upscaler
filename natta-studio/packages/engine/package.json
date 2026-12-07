@@ -1,0 +1,23 @@
+{
+  "name": "@natta/engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@natta/shared": "*",
+    "imagetracerjs": "^1.2.6",
+    "onnxruntime-node": "^1.31.1",
+    "pdf-lib": "^1.17.1",
+    "sharp": "^0.35.6",
+    "tesseract.js": "^7.0.0"
+  }
+}

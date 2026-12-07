@@ -1,0 +1,12 @@
+node_modules/
+dist/
+dist-electron/
+release/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+test/tmp/
+.DS_Store
+models/
