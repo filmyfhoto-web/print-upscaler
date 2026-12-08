@@ -32,6 +32,11 @@ describe('studio modules (V4 menu)', () => {
     expect(hub?.status).toBe('ready');
     expect(hub?.action).toEqual({ kind: 'openDialog', dialog: 'imageHub' });
     expect(STUDIO_MODULES.find((m) => m.id === 'lib-prompt')?.action).toEqual({ kind: 'openDialog', dialog: 'prompts' });
+    // Photo Lab: หน้าจอเต็ม ปิดได้ด้วย Feature Flag (DISABLED_MODULES=photo-lab) และบอกตามจริงว่าส่วนไหนต้องใช้ AI
+    const lab = STUDIO_MODULES.find((m) => m.id === 'photo-lab');
+    expect(lab?.action).toEqual({ kind: 'photoLab' });
+    expect(lab?.status).toBe('partial');
+    expect(lab?.note).toMatch(/ไม่ใช่ระบบตรวจจับใบหน้า/);
   });
 
   it('feature flags disable modules and ignore unknown ids', () => {

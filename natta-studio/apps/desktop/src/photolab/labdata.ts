@@ -1,0 +1,257 @@
+/**
+ * Photo Lab — เก็บงานในเครื่อง (local-first)
+ * - การตั้งค่า: localStorage (บันทึกทุกครั้งที่เปลี่ยน)
+ * - ภาพต้นฉบับ / ภาพผลจาก ChatGPT / ไฟล์ที่ร้านอัปโหลด (ฉาก ชุด กรอบ): IndexedDB — เปิดโปรแกรมใหม่งานยังอยู่
+ * ภาพต้นฉบับไม่ถูกแก้ทับเลย ผลลัพธ์สร้างใหม่จากต้นฉบับทุกครั้ง
+ */
+import { PHOTO_LAB_DEFAULTS, isHeic, isSupportedLabFile, parsePhotoLabSettings, readImageDpi, type PhotoLabSettings } from '@natta/shared';
+
+const LS_KEY = 'natta.photolab.v1';
+export const LAB_MAX_FILES = 30;
+export const LAB_MAX_BYTES = 40 * 1024 * 1024;
+
+export function loadLabSettings(): PhotoLabSettings {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    return raw ? parsePhotoLabSettings(JSON.parse(raw)) : PHOTO_LAB_DEFAULTS;
+  } catch {
+    return PHOTO_LAB_DEFAULTS;
+  }
+}
+export function saveLabSettings(s: PhotoLabSettings): void {
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify(s));
+  } catch {
+    /* พื้นที่เต็ม — ไม่ทำให้โปรแกรมล้ม */
+  }
+}
+
+// ───────────── IndexedDB ─────────────
+
+export interface StoredLabItem {
+  id: string;
+  name: string;
+  /** ภาพต้นฉบับ (ไม่ถูกแก้ทับ) */
+  blob: Blob;
+  /** ภาพที่แต่งจาก ChatGPT แล้วแนบกลับมา (ถ้ามี) */
+  aiBlob: Blob | null;
+  addedAt: number;
+}
+export interface StoredLabBlob {
+  id: string;
+  name: string;
+  blob: Blob;
+}
+
+const DB = 'natta-photolab';
+function idb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const r = indexedDB.open(DB, 1);
+    r.onupgradeneeded = () => {
+      r.result.createObjectStore('items', { keyPath: 'id' });
+      r.result.createObjectStore('blobs', { keyPath: 'id' });
+    };
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+}
+async function op<T>(store: 'items' | 'blobs', mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const db = await idb();
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const tx = db.transaction(store, mode);
+      const req = fn(tx.objectStore(store));
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export const labDb = {
+  listItems: () => op<StoredLabItem[]>('items', 'readonly', (s) => s.getAll() as IDBRequest<StoredLabItem[]>).then((xs) => xs.sort((a, b) => a.addedAt - b.addedAt)),
+  putItem: (it: StoredLabItem) => op('items', 'readwrite', (s) => s.put(it)),
+  deleteItem: (id: string) => op('items', 'readwrite', (s) => s.delete(id)),
+  clearItems: () => op('items', 'readwrite', (s) => s.clear()),
+  getBlob: (id: string) => op<StoredLabBlob | undefined>('blobs', 'readonly', (s) => s.get(id) as IDBRequest<StoredLabBlob | undefined>),
+  putBlob: (b: StoredLabBlob) => op('blobs', 'readwrite', (s) => s.put(b)),
+};
+
+// ───────────── อ่านไฟล์ภาพ ─────────────
+
+// ───────────── HEIC (ไฟล์จาก iPhone) ─────────────
+
+interface HeifImage {
+  get_width(): number;
+  get_height(): number;
+  display(img: ImageData, cb: (out: ImageData | null) => void): void;
+}
+interface Libheif {
+  HeifDecoder: new () => { decode(data: Uint8Array): HeifImage[] };
+}
+type LibheifFactory = (opts: { wasmBinary: ArrayBuffer; onRuntimeInitialized?: () => void }) => unknown;
+
+let heifPromise: Promise<Libheif> | null = null;
+/**
+ * libheif (LGPL-3.0, ไฟล์แยกใน public/vendor/libheif — เปลี่ยนเวอร์ชันได้เอง) โหลดเมื่อใช้ครั้งแรก
+ * ทำงานด้วย WebAssembly ในเครื่อง — ไม่ส่งไฟล์ออกนอกเครื่อง
+ */
+function loadLibheif(): Promise<Libheif> {
+  heifPromise ??= (async () => {
+    const base = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './';
+    const w = window as unknown as { libheif?: LibheifFactory };
+    if (!w.libheif)
+      await new Promise<void>((resolve, reject) => {
+        const sc = document.createElement('script');
+        sc.src = `${base}vendor/libheif/libheif.js`;
+        sc.onload = () => resolve();
+        sc.onerror = () => reject(new Error('โหลดตัวแปลง HEIC ไม่สำเร็จ'));
+        document.head.appendChild(sc);
+      });
+    const res = await fetch(`${base}vendor/libheif/libheif.wasm`);
+    if (!res.ok) throw new Error('โหลดตัวแปลง HEIC ไม่สำเร็จ');
+    const wasmBinary = await res.arrayBuffer();
+    return new Promise<Libheif>((resolve, reject) => {
+      let mod: unknown = null;
+      let ready = false;
+      const done = () => {
+        if (ready && mod) resolve(mod as Libheif);
+      };
+      try {
+        const r = w.libheif!({
+          wasmBinary,
+          onRuntimeInitialized: () => {
+            ready = true;
+            done();
+          },
+        });
+        if (r && typeof (r as Promise<unknown>).then === 'function')
+          (r as Promise<unknown>).then((m) => {
+            mod = m;
+            ready = true;
+            done();
+          }, reject);
+        else {
+          mod = r;
+          done();
+        }
+      } catch (e) {
+        reject(e as Error);
+      }
+    });
+  })();
+  heifPromise.catch(() => (heifPromise = null));
+  return heifPromise;
+}
+
+/** แปลง HEIC/HEIF เป็น JPG (ภาพแรกในไฟล์ = ภาพหลัก) */
+export async function heicToJpeg(file: Blob): Promise<Blob> {
+  const lib = await loadLibheif();
+  const images = new lib.HeifDecoder().decode(new Uint8Array(await file.arrayBuffer()));
+  const img = images[0];
+  if (!img) throw new Error('ไม่พบภาพในไฟล์');
+  const w = img.get_width();
+  const h = img.get_height();
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d')!;
+  const data = g.createImageData(w, h);
+  const out = await new Promise<ImageData>((resolve, reject) => img.display(data, (d) => (d ? resolve(d) : reject(new Error('ถอดรหัสภาพไม่สำเร็จ')))));
+  g.putImageData(out, 0, 0);
+  return new Promise<Blob>((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('เข้ารหัส JPG ไม่สำเร็จ'))), 'image/jpeg', 0.95));
+}
+
+/**
+ * รับไฟล์จากผู้ใช้ → Blob ที่โปรแกรมเปิดได้ (JPG/PNG/WebP)
+ * HEIC/HEIF แปลงเป็น JPG ในเครื่องด้วย libheif (WebAssembly)
+ */
+export async function toLabBlob(file: File): Promise<{ blob: Blob; name: string }> {
+  if (!isSupportedLabFile(file.name, file.type)) throw new Error(`${file.name}: ไม่รองรับไฟล์ชนิดนี้ (รองรับ JPG, JPEG, PNG, WebP, HEIC)`);
+  if (file.size > LAB_MAX_BYTES) throw new Error(`${file.name}: ไฟล์ใหญ่เกิน 40 MB`);
+  if (isHeic(file.name, file.type)) {
+    try {
+      return { blob: await heicToJpeg(file), name: file.name.replace(/\.(heic|heif)$/i, '.jpg') };
+    } catch (e) {
+      throw new Error(`${file.name}: แปลงไฟล์ HEIC ไม่สำเร็จ (${(e as Error)?.message ?? 'ไฟล์อาจเสีย'}) — ลองส่งออกเป็น JPG จากโทรศัพท์`);
+    }
+  }
+  const mime = file.type || (/\.png$/i.test(file.name) ? 'image/png' : /\.webp$/i.test(file.name) ? 'image/webp' : 'image/jpeg');
+  return { blob: file.type ? file : new Blob([file], { type: mime }), name: file.name };
+}
+
+export interface LabImageMeta {
+  width: number;
+  height: number;
+  /** DPI ที่ฝังในไฟล์ (null = ไฟล์ไม่ได้ระบุ) */
+  dpi: number | null;
+  mime: string;
+  bytes: number;
+  isGrayscale: boolean;
+}
+
+/** ขนาดภาพ DPI ที่ฝังไว้ และตรวจว่าเป็นภาพขาวดำหรือไม่ (สุ่มอ่านจากภาพย่อ) */
+export async function readLabMeta(blob: Blob): Promise<LabImageMeta> {
+  const bmp = await createImageBitmap(blob).catch(() => {
+    throw new Error('เปิดไฟล์ภาพไม่ได้ (ไฟล์อาจเสีย หรือไม่ใช่รูปภาพ)');
+  });
+  const head = new Uint8Array(await blob.slice(0, 256 * 1024).arrayBuffer());
+  const k = Math.min(1, 96 / Math.max(bmp.width, bmp.height));
+  const cw = Math.max(1, Math.round(bmp.width * k));
+  const ch = Math.max(1, Math.round(bmp.height * k));
+  const c = document.createElement('canvas');
+  c.width = cw;
+  c.height = ch;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(bmp, 0, 0, cw, ch);
+  const px = g.getImageData(0, 0, cw, ch).data;
+  let chroma = 0;
+  let n = 0;
+  for (let i = 0; i < px.length; i += 4) {
+    if (px[i + 3]! < 128) continue;
+    const r = px[i]!;
+    const gg = px[i + 1]!;
+    const b = px[i + 2]!;
+    chroma += Math.max(r, gg, b) - Math.min(r, gg, b);
+    n++;
+  }
+  const meta = { width: bmp.width, height: bmp.height, dpi: readImageDpi(head), mime: blob.type || 'image/jpeg', bytes: blob.size, isGrayscale: n > 0 && chroma / n < 6 };
+  bmp.close();
+  return meta;
+}
+
+/** อ่าน alpha mask (ย่อ) จากภาพที่ตัดฉากแล้ว สำหรับหาตำแหน่งศีรษะ */
+export async function readAlphaMask(blob: Blob, maxSide = 400): Promise<{ mask: Uint8Array; width: number; height: number; natW: number; natH: number }> {
+  const bmp = await createImageBitmap(blob);
+  const k = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+  const width = Math.max(1, Math.round(bmp.width * k));
+  const height = Math.max(1, Math.round(bmp.height * k));
+  const c = document.createElement('canvas');
+  c.width = width;
+  c.height = height;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(bmp, 0, 0, width, height);
+  const px = g.getImageData(0, 0, width, height).data;
+  const mask = new Uint8Array(width * height);
+  for (let i = 0; i < mask.length; i++) mask[i] = px[i * 4 + 3]!;
+  const out = { mask, width, height, natW: bmp.width, natH: bmp.height };
+  bmp.close();
+  return out;
+}
+
+export function labId(): string {
+  return `lab_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+}
+
+/** ชื่อไฟล์ผลลัพธ์ (ไม่ซ้ำกับต้นฉบับ — ต้นฉบับไม่ถูกเขียนทับ) */
+export function labOutName(name: string, suffix = 'NATTA'): string {
+  const base = name.replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 80) || 'ภาพ';
+  return `${base}-${suffix}`;
+}
+
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}

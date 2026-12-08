@@ -23,3 +23,5 @@ export * from './portrait';
 export * from './ai-prompt';
 export * from './textstyles';
 export * from './menu';
+export * from './photolab';
+export * from './photolab-outfits';

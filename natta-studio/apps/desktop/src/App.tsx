@@ -25,6 +25,7 @@ import { AiSignDialog } from './dialogs/AiSignDialog';
 import { PortraitDialog } from './dialogs/PortraitDialog';
 import { MenuDialog } from './dialogs/MenuDialog';
 import { PromptLibraryDialog } from './components/PromptLibrary';
+import { PhotoLab } from './photolab/PhotoLab';
 import { assets } from './lib/assets';
 import { LibraryDialog } from './dialogs/LibraryDialog';
 import { NewDocumentDialog } from './dialogs/NewDocumentDialog';
@@ -295,6 +296,7 @@ export function App() {
         {s.tabs.length > 0 && <RightPanel />}
       </div>
       <StatusBar />
+      {s.photoLab && <PhotoLab />}
       {s.dialog === 'new' && <NewDocumentDialog />}
       {s.dialog === 'export' && <ExportDialog />}
       {s.dialog === 'templates' && <TemplatesDialog />}

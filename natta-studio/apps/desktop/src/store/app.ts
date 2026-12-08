@@ -61,6 +61,8 @@ interface AppState {
   progress: { done: number; total: number; label: string } | null;
   /** พร้อมท์ที่ส่งมาจากคลังพร้อมท์ให้แถบ AI เติมลงช่อง (ใช้แล้วล้าง) */
   aiSeed: AiSeed | null;
+  /** หน้าจอ Photo Lab (เต็มจอ) */
+  photoLab: boolean;
 
   openTab(doc: DesignDocument, opts?: { meta?: Partial<ProjectMeta>; filePath?: string | null; cloudUpdatedAt?: string | null; fitText?: boolean }): Tab;
   closeTab(id: string): void;
@@ -75,6 +77,7 @@ interface AppState {
   setBusy(label: string | null): void;
   setProgress(p: AppState['progress']): void;
   seedAi(seed: AiSeed | null): void;
+  setPhotoLab(open: boolean): void;
 }
 
 export interface AiSeed {
@@ -98,6 +101,7 @@ export const useApp = create<AppState>((set, get) => ({
   busy: null,
   progress: null,
   aiSeed: null,
+  photoLab: false,
 
   openTab(doc, opts = {}) {
     const controller = new EditorController(doc);
@@ -143,6 +147,9 @@ export const useApp = create<AppState>((set, get) => ({
   },
   seedAi(seed) {
     set(seed ? { aiSeed: seed, rightPanel: 'ai' } : { aiSeed: null });
+  },
+  setPhotoLab(open) {
+    set({ photoLab: open });
   },
   toast(kind, text) {
     const id = ++toastId;

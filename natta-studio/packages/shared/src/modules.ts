@@ -19,6 +19,7 @@ export type ModuleAction =
   | { kind: 'openDialog'; dialog: 'projects' | 'settings' | 'users' | 'idPhoto' | 'upscale' | 'vectorize' | 'imposition' | 'batch' | 'stamp' | 'restore' | 'library' | 'imageHub' | 'aiSign' | 'portrait' | 'menu' | 'prompts'; props?: Record<string, string> }
   | { kind: 'library' }
   | { kind: 'aiPanel' }
+  | { kind: 'photoLab' }
   | { kind: 'none' };
 
 export interface StudioModule {
@@ -57,6 +58,7 @@ export const STUDIO_MODULES: StudioModule[] = [
   { id: 'vectorize', group: 'design', label: 'แปลงเวกเตอร์', icon: '⟁', status: 'partial', note: 'โลโก้/กราฟิกสีเรียบ → SVG เวกเตอร์จริง ลากเส้นในเครื่อง (ไม่มีค่าใช้จ่าย) เลือกจำนวนสี/ความละเอียด ลบพื้นหลัง ทำความสะอาดภาพแตกด้วย AI ในเครื่อง ดาวน์โหลด SVG หรือวางลงงาน — ภาพถ่าย/ไล่เฉดสีได้ผลไม่ดี, ไฟล์ SVG เป็นสี RGB, ส่งออก PDF จากงานยังเป็นภาพตาม DPI', action: { kind: 'openDialog', dialog: 'vectorize' } },
 
   // ----- PHOTO STUDIO -----
+  { id: 'photo-lab', group: 'photo', label: 'PHOTO LAB แต่งภาพบุคคล', icon: '📸', status: 'partial', note: 'หน้าจอเต็มสำหรับร้านถ่ายรูป: ลาก/วาง/Ctrl+V หลายภาพ (JPG PNG WebP HEIC) งานด่วน 8 แบบ (ติดบัตร สมัครงาน นักเรียน ข้าราชการ รับปริญญา หน้าศพ ซ่อมภาพ แต่งทั่วไป) · ทำในเครื่องจริง: ตัดฉาก/เปลี่ยนฉาก จัดองค์ประกอบจากรูปร่างศีรษะ ซ่อมภาพ (นอยส์ รอย สีซีด แสง คม) กรอบ ดอกไม้ ข้อความจริง ขนาด 1 นิ้ว–A3 300 DPI ชุดที่ร้านอัปโหลด ส่งออก JPG/PNG/PDF ประมวลผลหลายภาพ บันทึกงานอัตโนมัติ · บรีฟ AI สำหรับ ChatGPT (ไม่ต้องมี API Key) แล้วแนบผลกลับ — ผิว แต่งหน้า ทรงผม อมยิ้ม ท่าทาง เปลี่ยนชุดจากคลังภาพ และลงสีภาพขาวดำ ต้องใช้ AI สร้างภาพ ระบบทำเองไม่ได้ · จัดตำแหน่งเป็นการประมาณจากรูปร่าง ไม่ใช่ระบบตรวจจับใบหน้า', action: { kind: 'photoLab' } },
   { id: 'image-hub', group: 'photo', label: 'เริ่มจากภาพ', icon: '⇪', status: 'ready', note: 'ลากภาพมาวางครั้งเดียว แล้วเลือกว่าจะทำอะไร: ขยายงานป้าย / ขยายภาพถ่าย / รีทัชภาพเก่า / แก้ข้อความในภาพ / แต่งภาพ / ตัดฉากหลัง / แปลงเวกเตอร์ / รูปติดบัตร / สติกเกอร์ไดคัท — เปิดเครื่องมือจริงพร้อมภาพให้ทันที', action: { kind: 'openDialog', dialog: 'imageHub' } },
   { id: 'photo-ai', group: 'photo', label: 'แต่งภาพ AI', icon: '✨', status: 'partial', note: 'ปรับแสง/คม/ลดนอยส์ (ไม่ใช้ AI) และแก้บางส่วน/ขยายฉากด้วย AI (ต้องตั้งค่า Image Provider)', action: { kind: 'photoEdit', panel: 'properties' } },
   { id: 'id-photo', group: 'photo', label: 'รูปติดบัตร', icon: '🪪', status: 'partial', phase: 2, note: 'ครอปตามขนาด 1/1.5/2 นิ้ว/พาสปอร์ต ตัดคนด้วย AI (MODNet ในเครื่อง) เปลี่ยนสีฉาก จัดตำแหน่งอัตโนมัติจากรูปร่างศีรษะ จัดหลายรูปต่อแผ่นพร้อมเส้นตัด — ยังไม่มีระบบตรวจจับใบหน้า/ตรวจข้อกำหนดหน่วยงาน', action: { kind: 'openDialog', dialog: 'idPhoto' } },
