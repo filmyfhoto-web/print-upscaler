@@ -662,3 +662,8 @@
   `apps/desktop/src/components/RightPanel.tsx`, `apps/desktop/src/components/PropertiesPanel.tsx`, `apps/desktop/src/components/ui.tsx`, `apps/desktop/src/styles.css`,
   `README.md`, `docs/USER_GUIDE.md`, `docs/GO_LIVE.md`, `CHANGELOG.md`
 - ไม่เปลี่ยน: `render.yaml` (ตัวแปรเดิมใช้ได้เหมือนเดิม), ระบบ NATTA GROUP / print-upscaler เดิม
+
+## V4.5.0 — ขึ้นระบบ (2026-12-08)
+- รวม V4.2–V4.5 (Photo Lab, ออกแบบป้ายจากภาพอ้างอิง, AI ออกแบบภาพป้ายในโปรแกรม + แยกเลเยอร์ + แถบ AI ปรับงาน, ตั้งค่า AI ในโปรแกรม, แถบขวาใหม่) เข้า `main` ตามที่เจ้าของร้านอนุญาต (PR #2)
+- แอปเดสก์ท็อปเวอร์ชัน 4.5.0 (ไฟล์ติดตั้งยังไม่ได้ลงนาม code signing เหมือนเดิม)
+- หลังขึ้นระบบ: ผู้ดูแลเข้า "ตั้งค่า AI" ใส่ OpenAI API Key แล้วกดทดสอบการเชื่อมต่อ — ฟังก์ชัน AI สร้างภาพยังไม่เคยทดสอบกับ Key จริง
