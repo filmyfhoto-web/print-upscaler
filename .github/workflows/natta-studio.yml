@@ -67,6 +67,8 @@ jobs:
     env:
       # ยังไม่มีใบรับรอง code signing — ไฟล์ที่ได้ไม่ได้ลงนาม (ดู README)
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      # ลงนาม ad-hoc (mac.identity "-") ทั้งงานที่ push และใน PR — ไม่ลงนาม Mac ชิป M จะขึ้นว่าแอป "เสียหาย"
+      CSC_FOR_PULL_REQUEST: 'true'
       # ที่อยู่ Backend เริ่มต้นของแอป (ตั้งที่ Settings → Secrets and variables → Actions → Variables: NATTA_SERVER_URL)
       # ไม่ตั้ง = แอปถามที่อยู่เซิร์ฟเวอร์ตอนเข้าสู่ระบบครั้งแรก
       VITE_DEFAULT_SERVER_URL: ${{ vars.NATTA_SERVER_URL }}
