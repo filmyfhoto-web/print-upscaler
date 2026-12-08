@@ -171,6 +171,13 @@ describe('auth & users', () => {
     expect(c.adminResetPassword).toBe(true);
     expect(c.corsOrigins).toEqual(['https://a.onrender.com', 'https://b.example']);
     expect(loadConfig({ ...process.env, NODE_ENV: 'test' }).adminResetPassword).toBe(false);
+    // ค่าที่วางมาพร้อมช่องว่าง/ขึ้นบรรทัด ต้องไม่ทำให้เข้าสู่ระบบไม่ได้
+    const pasted = loadConfig({ ...process.env, NODE_ENV: 'test', ADMIN_USERNAME: ' Admin \n', ADMIN_PASSWORD: ' new-admin-pass-2\n' });
+    expect(pasted.adminUsername).toBe('admin');
+    expect(pasted.adminPassword).toBe('new-admin-pass-2');
+    expect(await resetAdminPassword({ ...cfg, adminResetPassword: true, adminUsername: pasted.adminUsername, adminPassword: pasted.adminPassword }, db)).toBe(true);
+    expect((await request(app).post('/api/auth/login').send({ username: 'admin', password: 'new-admin-pass-2' })).status).toBe(200);
+    await resetAdminPassword({ ...cfg, adminResetPassword: true }, db);
   });
 
   it('deactivated user token stops working immediately', async () => {

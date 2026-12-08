@@ -683,6 +683,9 @@
 - **เส้นไดคัทสติกเกอร์ใน PDF เป็นสี spot `CutContour`**: เลเยอร์ชื่อขึ้นต้น "CutContour" → เส้นเวกเตอร์ (M/L/C) ColorSpace Separation (/DeviceCMYK บานเย็น 100%) overprint 0.25 pt · ไม่เรนเดอร์ลงภาพ · ตัวเลือกในหน้าส่งออก PDF (ค่าเริ่มต้นเปิด)
   - **จัดหน้าพิมพ์จากงานที่เปิดอยู่**: เส้นไดคัทตามไปทุกชิ้น (หมุนตามชิ้นที่หมุน)
 - **ขยายหลายภาพพร้อมกัน**: ปุ่มในหน้าขยายภาพ → ไปหน้าประมวลผลหลายภาพ ตั้ง ×2 + ความแรงตามที่เลือก · ประมวลผลหลายภาพเพิ่ม "ปรับผิวหน้าให้เนียน"
+- **เข้าสู่ระบบง่ายขึ้น (แก้ "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง")**
+  - เซิร์ฟเวอร์ตัดช่องว่าง/ขึ้นบรรทัดที่ติดมากับ `ADMIN_USERNAME` / `ADMIN_PASSWORD` ตอนวางในหน้า Environment · บันทึก (Logs) บอกความยาวรหัสผ่านหลังตั้งใหม่ (ไม่แสดงรหัส)
+  - หน้าเข้าสู่ระบบมีปุ่ม "แสดง/ซ่อน" รหัสผ่าน และเตือนเมื่อแป้นพิมพ์ยังเป็นภาษาไทย · Caps Lock เปิด · มีช่องว่างหน้า/ท้ายรหัส
 
 ### ยังไม่มี / ข้อจำกัด (ตามจริง)
 - **AI แต่งภาพบุคคลยังไม่เคยทดสอบกับ Key จริง** — สภาพแวดล้อมพัฒนาออกไป api.openai.com ไม่ได้ ทดสอบด้วยผู้ให้บริการจำลองใน test/e2e (ความสว่างหลังลงสีตรงต้นฉบับ, พิกเซลวัตถุหลังตัดเป็นของเดิม, ภาพไม่มีคน → ปฏิเสธ) · คุณภาพชุด/สีจริงขึ้นกับโมเดล AI
@@ -693,10 +696,10 @@
 - ประมวลผลหลายภาพยังทำทีละภาพ ต้องเปิดหน้าต่างไว้
 
 ### แก้ไขไฟล์
-- ใหม่: `packages/shared/src/apilevel.ts`, `packages/shared/src/portrait-ai.ts`, `packages/shared/src/cutcontour.ts`, `packages/engine/src/portraitops.ts`, `apps/server/src/ai/portrait.ts`, `apps/desktop/src/components/ServerOutdatedBanner.tsx`,
+- ใหม่: `packages/shared/src/apilevel.ts`, `packages/shared/src/portrait-ai.ts`, `packages/shared/src/cutcontour.ts`, `packages/engine/src/portraitops.ts`, `apps/server/src/ai/portrait.ts`, `apps/desktop/src/components/ServerOutdatedBanner.tsx`, `apps/desktop/src/lib/login-hints.ts`, `apps/desktop/test/login-hints.test.ts`,
   `packages/shared/test/apilevel.test.ts`, `packages/shared/test/portrait-ai.test.ts`, `packages/shared/test/cutcontour.test.ts`, `packages/engine/test/portraitops.test.ts`
 - แก้: `packages/shared/src/{index,api,photolab,imposition,batch,modules}.ts`, `packages/shared/test/{photolab,batch}.test.ts`, `packages/engine/src/{index,imageops,restore,pdf}.ts`, `packages/engine/test/engine.test.ts`,
-  `apps/server/src/app.ts`, `apps/server/src/routes/ai.ts`, `apps/server/test/api.test.ts`,
+  `apps/server/src/{app,config,index}.ts`, `apps/server/src/routes/ai.ts`, `apps/server/test/api.test.ts`,
   `apps/desktop/src/{App.tsx,styles.css}`, `apps/desktop/src/lib/{api,imagetools,platform}.ts`, `apps/desktop/electron/main.ts`, `apps/desktop/src/editor/export.ts`, `apps/desktop/src/components/PropertiesPanel.tsx`,
   `apps/desktop/src/dialogs/{AccountDialogs,PortraitDialog,ExportDialog,ImpositionDialog,DieCutDialog,BatchDialog,UpscaleDialog,RestoreDialog}.tsx`, `apps/desktop/src/photolab/PhotoLab.tsx`, `apps/desktop/package.json`,
   `README.md`, `docs/USER_GUIDE.md`, `docs/GO_LIVE.md`, `CHANGELOG.md`

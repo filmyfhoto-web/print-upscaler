@@ -13,7 +13,7 @@ async function main() {
   if (applied.length) console.log(`[natta] migrations: ${applied.join(', ')}`);
   if (await ensureAdmin(cfg, db)) console.log(`[natta] สร้างบัญชีผู้ดูแลระบบ "${cfg.adminUsername}" แล้ว`);
   if (await resetAdminPassword(cfg, db)) {
-    console.warn(`[natta] ตั้งรหัสผ่านของ "${cfg.adminUsername.toLowerCase()}" ใหม่จาก ADMIN_PASSWORD แล้ว — เข้าสู่ระบบได้แล้วให้ลบ ADMIN_RESET_PASSWORD ออกจาก Environment`);
+    console.warn(`[natta] ตั้งรหัสผ่านของ "${cfg.adminUsername}" ใหม่จาก ADMIN_PASSWORD แล้ว (รหัสผ่านยาว ${[...cfg.adminPassword].length} ตัวอักษร) — เข้าสู่ระบบได้แล้วให้ลบ ADMIN_RESET_PASSWORD ออกจาก Environment`);
   }
 
   // โมเดลตัดฉาก (รันในเครื่อง) — เตรียมไว้เบื้องหลัง ไม่ให้การเปิดเซิร์ฟเวอร์ต้องรอ
