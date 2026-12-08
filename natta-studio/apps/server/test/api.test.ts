@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import sharp from 'sharp';
 import fs from 'node:fs';
@@ -67,9 +67,22 @@ class TestImageProvider implements ImageProvider {
     this.prompts.push(prompt);
     return sharp({ create: { width: 1536, height: 1024, channels: 3, background: '#224488' } }).png().toBuffer();
   }
-  async edit({ image }: { image: Buffer }) {
+  editPrompts: string[] = [];
+  editSizes: Array<[number, number]> = [];
+  composed: Array<{ prompt: string; images: number }> = [];
+  canvasAspect() {
+    return 1.5;
+  }
+  async edit({ image, prompt }: { image: Buffer; prompt: string }) {
+    this.editPrompts.push(prompt);
     const m = await sharp(image).metadata();
-    return sharp({ create: { width: m.width!, height: m.height!, channels: 4, background: '#00ff00' } }).png().toBuffer();
+    this.editSizes.push([m.width!, m.height!]);
+    // เหมือนผู้ให้บริการจริง: ตอบกลับเป็นภาพสัดส่วน 3:2 เสมอ
+    return sharp({ create: { width: 1536, height: 1024, channels: 4, background: '#00ff00' } }).png().toBuffer();
+  }
+  async compose({ prompt, images }: { prompt: string; images: Buffer[] }) {
+    this.composed.push({ prompt, images: images.length });
+    return sharp({ create: { width: 1536, height: 1024, channels: 3, background: '#AA2211' } }).png().toBuffer();
   }
 }
 
@@ -324,6 +337,49 @@ describe('AI design pipeline', () => {
     const at = (x: number, y: number) => [...data.subarray((y * info.width + x) * info.channels, (y * info.width + x) * info.channels + 3)];
     expect(at(100, 400)).toEqual([0, 255, 0]); // พื้นที่ที่ระบาย → ผล AI
     expect(at(1100, 400)).toEqual([0x33, 0x66, 0xcc]); // นอกพื้นที่ → พิกเซลต้นฉบับ
+  });
+});
+
+describe('AI sign image design (in-app)', () => {
+  beforeEach(async () => {
+    // การทดสอบก่อนหน้าใช้งบรายวันต่อคนจนเต็ม (429 = ระบบจำกัดค่าใช้จ่ายทำงาน) — เริ่มนับใหม่สำหรับชุดนี้
+    await db.query(`DELETE FROM ${SCHEMA}.ai_usage`);
+  });
+  it('generates a realistic sign image; references are sent only when the user opts in', async () => {
+    const before = images.composed.length;
+    const a = await request(app).post('/api/ai/sign-design').set('Authorization', `Bearer ${empToken}`).send({ prompt: 'Create ONE finished, print-ready design for a vinyl banner, aspect ratio exactly 5:1', widthMm: 2000, heightMm: 400, referenceAssetIds: [photoId] });
+    expect(a.status).toBe(201);
+    expect(a.body.referencesSent).toBe(0);
+    expect(images.composed[before]!.images).toBe(0);
+    const b = await request(app).post('/api/ai/sign-design').set('Authorization', `Bearer ${empToken}`).send({ prompt: 'Create ONE finished, print-ready design for a vinyl banner, aspect ratio exactly 5:1', widthMm: 2000, heightMm: 400, referenceAssetIds: [photoId], sendReferences: true });
+    expect(b.status).toBe(201);
+    expect(b.body.referencesSent).toBe(1);
+    expect(b.body.asset.kind).toBe('generated');
+    // ป้าย 5:1 แต่ AI ทำได้ 3:2 → สั่งวางงานในแถบกลาง แล้วครอปแถบนั้นให้สัดส่วนเท่าป้าย
+    expect(images.composed.at(-1)!.prompt).toContain('horizontal band');
+    expect([b.body.asset.width, b.body.asset.height]).toEqual([1536, 307]);
+    // ป้ายยาว → ลบตัวอักษรโดยต่อขอบให้เป็น 3:2 ก่อนส่ง แล้วตัดกลับขนาดเดิม
+    const wide = await request(app).post('/api/ai/remove-text').set('Authorization', `Bearer ${empToken}`).send({ assetId: b.body.asset.id });
+    expect(wide.status).toBe(201);
+    expect([wide.body.asset.width, wide.body.asset.height]).toEqual([1536, 307]);
+    expect(images.editSizes.at(-1)).toEqual([1536, 1024]);
+    // ลบตัวอักษร → ขนาดเท่าภาพต้นแบบเสมอ (เทียบตำแหน่งตัวอักษรได้)
+    const c = await request(app).post('/api/ai/remove-text').set('Authorization', `Bearer ${empToken}`).send({ assetId: photoId });
+    expect(c.status).toBe(201);
+    expect([c.body.asset.width, c.body.asset.height]).toEqual([1200, 800]);
+    expect(images.editPrompts.at(-1)).toContain('remove ALL text');
+    const usage = await db.query(`SELECT operation, ok FROM ${SCHEMA}.ai_usage WHERE operation IN ('sign-design', 'remove-text') ORDER BY id`);
+    expect(usage.rows.map((r) => r.operation)).toEqual(['sign-design', 'sign-design', 'remove-text', 'remove-text']);
+  });
+
+  it('AI layer edit replaces image content but never redraws protected portraits', async () => {
+    const no = await request(app).post('/api/ai/layer-edit').set('Authorization', `Bearer ${adminToken}`).send({ assetId: photoId, prompt: 'เปลี่ยนเป็นโทนเขียว', preserveOriginal: true });
+    expect(no.status).toBe(409);
+    const ok = await request(app).post('/api/ai/layer-edit').set('Authorization', `Bearer ${empToken}`).send({ assetId: photoId, prompt: 'เปลี่ยนเป็นโทนเขียว', kind: 'element' });
+    expect(ok.status).toBe(201);
+    expect([ok.body.asset.width, ok.body.asset.height]).toEqual([1200, 800]);
+    expect(images.editPrompts.at(-1)).toContain('pure white');
+    expect(images.editPrompts.at(-1)).toContain('Do not add any text');
   });
 });
 

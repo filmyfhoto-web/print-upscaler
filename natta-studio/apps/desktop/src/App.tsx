@@ -1,3 +1,4 @@
+import { AiLayerBar } from './components/AiLayerBar';
 import { useEffect, useState } from 'react';
 import { useApp, reportError, activeTab } from './store/app';
 import { api } from './lib/api';
@@ -292,6 +293,7 @@ export function App() {
           {s.tabs.map((t) => (
             <CanvasView key={t.id} tab={t} active={t.id === s.activeId} />
           ))}
+          {s.tabs.length > 0 && <AiLayerBar />}
         </main>
         {s.tabs.length > 0 && <RightPanel />}
       </div>

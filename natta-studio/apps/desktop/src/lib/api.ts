@@ -255,6 +255,21 @@ class ApiClient {
     return (await this.json<{ asset: AssetInfo }>('/ai/image-edit', 'POST', body)).asset;
   }
 
+  /** ออกแบบป้ายเป็นภาพสมจริงด้วย Image Provider ของร้าน (ใช้เครดิต) */
+  aiSignDesign(body: { prompt: string; widthMm: number; heightMm: number; referenceAssetIds: string[]; sendReferences: boolean }) {
+    return this.json<{ asset: AssetInfo; referencesSent: number }>('/ai/sign-design', 'POST', body);
+  }
+
+  /** ให้ AI ลบตัวอักษรออกจากภาพ (ได้ฉากหลังขนาดเท่าเดิม) */
+  async aiRemoveText(assetId: string): Promise<AssetInfo> {
+    return (await this.json<{ asset: AssetInfo }>('/ai/remove-text', 'POST', { assetId })).asset;
+  }
+
+  /** ให้ AI ปรับภาพของเลเยอร์ตามคำสั่ง (ภาพใหม่ขนาดเท่าเดิม) */
+  async aiLayerEdit(body: { assetId: string; prompt: string; preserveOriginal: boolean; kind: 'background' | 'element' }): Promise<AssetInfo> {
+    return (await this.json<{ asset: AssetInfo }>('/ai/layer-edit', 'POST', body)).asset;
+  }
+
   async imageText(assetId: string, rect?: { x: number; y: number; width: number; height: number }): Promise<TextRegionInfo[]> {
     return (await this.json<{ regions: TextRegionInfo[] }>('/image/text', 'POST', { assetId, rect })).regions;
   }

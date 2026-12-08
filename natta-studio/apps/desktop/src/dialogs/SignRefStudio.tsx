@@ -19,6 +19,9 @@ import { assets } from '../lib/assets';
 import { downloadBlob, pickFile } from '../lib/platform';
 import { copyText, imagesFromPaste, readClipboardImage } from '../lib/clipboard';
 import { toLabBlob } from '../photolab/labdata';
+import { SignLayerSplit, type PasteHandler, type SplitImage } from './SignLayerSplit';
+import { api } from '../lib/api';
+import { useAiStatus, remainingToday } from '../lib/aistatus';
 
 /**
  * ออกแบบป้ายจากภาพอ้างอิง (ChatGPT Assisted) — ไม่ใช้ API Key / ไม่ใช้เครดิต AI ของระบบ
@@ -114,7 +117,16 @@ export function SignRefStudio(props: { seedText?: string; onDone: () => void }) 
   const [addText, setAddText] = useState(form.textMode === 'no-text');
   const [busy, setBusy] = useState(false);
   const overResult = useRef(false);
+  const pasteRef = useRef<PasteHandler>(null);
+  const [split, setSplit] = useState(form.textMode === 'ai-text');
   const toast = useApp((s) => s.toast);
+  const user = useApp((s) => s.user);
+  const { status: aiStatus, refresh: refreshAi } = useAiStatus();
+  const [sendRefs, setSendRefs] = useState(false);
+  const [autoClean, setAutoClean] = useState(true);
+  const [aiBusy, setAiBusy] = useState<string | null>(null);
+  const [aiClean, setAiClean] = useState<SplitImage | null>(null);
+  const [lastAssetId, setLastAssetId] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -123,7 +135,10 @@ export function SignRefStudio(props: { seedText?: string; onDone: () => void }) 
       /* พื้นที่เต็ม — ไม่เป็นไร */
     }
   }, [form]);
-  useEffect(() => setAddText(form.textMode === 'no-text'), [form.textMode]);
+  useEffect(() => {
+    setAddText(form.textMode === 'no-text');
+    setSplit(form.textMode === 'ai-text');
+  }, [form.textMode]);
   // URL ของภาพ — คืนหน่วยความจำเมื่อปิด
   const urls = useRef(new Set<string>());
   useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), []);
@@ -175,6 +190,8 @@ export function SignRefStudio(props: { seedText?: string; onDone: () => void }) 
       urls.current.add(url);
       const { width, height } = await imageSize(url);
       setResult({ blob, name, url, width, height });
+      setLastAssetId(null);
+      setAiClean(null);
       toast('success', `แนบภาพผลลัพธ์แล้ว (${width.toLocaleString()} × ${height.toLocaleString()} px)`);
     } catch (e) {
       reportError(e, 'เปิดภาพผลลัพธ์ไม่ได้');
@@ -189,7 +206,8 @@ export function SignRefStudio(props: { seedText?: string; onDone: () => void }) 
       const files = imagesFromPaste(e);
       if (!files.length) return;
       e.preventDefault();
-      if (overResult.current) void setResultFile(files[0]!);
+      if (pasteRef.current) pasteRef.current(files);
+      else if (overResult.current) void setResultFile(files[0]!);
       else void addRefs(files);
     };
     window.addEventListener('paste', onPaste);
@@ -220,6 +238,44 @@ export function SignRefStudio(props: { seedText?: string; onDone: () => void }) 
 
   const resultDpi = result && r.ok ? Math.min(result.width / (r.widthMm / 25.4), result.height / (r.heightMm / 25.4)) : 0;
   const resultCropPct = result && r.ok ? Math.round((1 - Math.min(result.width / result.height, r.widthMm / r.heightMm) / Math.max(result.width / result.height, r.widthMm / r.heightMm)) * 100) : 0;
+
+  const imageReady = !!aiStatus?.imageProvider.configured;
+  const left = remainingToday(aiStatus);
+  /** ให้ AI ของร้านสร้างภาพป้ายจริงในโปรแกรม (ใช้เครดิต) → ใส่ช่อง 04 ทันที; โหมดมีตัวอักษร: ลบตัวอักษรให้อัตโนมัติเพื่อแยกเลเยอร์ */
+  const generateWithAi = async () => {
+    if (!r.ok) return toast('warning', 'ตั้งขนาดงานให้ถูกต้องก่อน');
+    setAiBusy('กำลังเตรียมบรีฟ…');
+    try {
+      const sent = sendRefs ? refs : [];
+      let ids: string[] = [];
+      if (sent.length) {
+        setAiBusy(`กำลังส่งรูปอ้างอิง ${sent.length} รูป…`);
+        ids = await Promise.all(sent.map(async (x) => (await api.uploadAsset(new File([x.blob], x.name, { type: x.blob.type || 'image/png' }), 'reference', x.name)).id));
+      }
+      const prompt = edited.prompt ?? buildSignReferenceBrief({ ...form, refs: sent.map((x) => ({ name: x.name, role: x.role, width: x.width, height: x.height, palette: x.palette })) }).prompt;
+      setAiBusy('AI กำลังออกแบบภาพป้าย… (ประมาณ 30–90 วินาที)');
+      const res = await api.aiSignDesign({ prompt, widthMm: r.widthMm, heightMm: r.heightMm, referenceAssetIds: ids, sendReferences: sent.length > 0 });
+      const a = await assets.load(res.asset.id);
+      setResult({ blob: a.blob, name: 'แบบป้าย-AI.png', url: a.url, width: a.width, height: a.height });
+      setLastAssetId(res.asset.id);
+      setAiClean(null);
+      if (form.textMode === 'ai-text' && autoClean) {
+        setAiBusy('AI กำลังลบตัวอักษรเพื่อทำฉากหลัง (แยกเลเยอร์)…');
+        try {
+          const c = await assets.load((await api.aiRemoveText(res.asset.id)).id);
+          setAiClean({ blob: c.blob, name: 'ฉากหลัง-AI.png', url: c.url, width: c.width, height: c.height });
+        } catch (e) {
+          reportError(e, 'AI ลบตัวอักษรไม่สำเร็จ — ใช้ปุ่มคัดลอกคำสั่งไป ChatGPT หรือ "ลบในเครื่อง" แทนได้');
+        }
+      }
+      toast('success', 'AI ออกแบบเสร็จแล้ว — ดูผลในช่อง 04 (ไม่พอใจกด "สร้างใหม่" หรือแก้คำสั่งแล้วสร้างอีกครั้ง)');
+    } catch (e) {
+      reportError(e, 'AI ออกแบบไม่สำเร็จ');
+    } finally {
+      setAiBusy(null);
+      refreshAi();
+    }
+  };
 
   const openInEditor = async () => {
     if (!result || !r.ok) return;
@@ -506,6 +562,36 @@ export function SignRefStudio(props: { seedText?: string; onDone: () => void }) 
             เปิด ChatGPT
           </button>
         </div>
+        <div className={`srs-aigen${imageReady ? '' : ' off'}`}>
+          <div className="srs-aigen-head">
+            <b>✨ ให้ AI ออกแบบภาพป้ายในโปรแกรม</b>
+            <span>{imageReady ? `${aiStatus!.imageProvider.name} · ใช้เครดิต${form.textMode === 'ai-text' && autoClean ? ' 2 ภาพ (แบบ + ฉากหลัง)' : ' 1 ภาพ'}${left !== null ? ` · งบวันนี้เหลือ $${left.toFixed(2)}` : ''}` : 'ไม่ต้องคัดลอกไป-กลับ'}</span>
+          </div>
+          {!user ? (
+            <p className="muted small">ต้องเข้าสู่ระบบเซิร์ฟเวอร์ของร้านก่อน (มุมขวาบน) — หรือใช้ปุ่มคัดลอก/เปิด ChatGPT ด้านบนได้ฟรี</p>
+          ) : !aiStatus ? (
+            <p className="muted small">กำลังตรวจสถานะ AI ของเซิร์ฟเวอร์…</p>
+          ) : !imageReady ? (
+            <p className="muted small">เซิร์ฟเวอร์ยังไม่ได้ใส่ API Key สร้างภาพ (OPENAI_API_KEY หรือ GEMINI_API_KEY) — ผู้ดูแลตั้งที่ Backend แล้วปุ่มนี้จะใช้ได้ · ระหว่างนี้ใช้ ChatGPT ได้ฟรี</p>
+          ) : (
+            <>
+              {refs.length > 0 && (
+                <label className="check">
+                  <input type="checkbox" checked={sendRefs} onChange={(e) => setSendRefs(e.target.checked)} /> ส่งรูปอ้างอิง {refs.length} รูปให้ AI ด้วย (ได้ผลตรงแนวมากขึ้น — ถ้ามีรูปบุคคลของลูกค้า ให้ตรวจก่อนติ๊ก)
+                </label>
+              )}
+              {form.textMode === 'ai-text' && (
+                <label className="check">
+                  <input type="checkbox" checked={autoClean} onChange={(e) => setAutoClean(e.target.checked)} /> ให้ AI ทำฉากหลังไม่มีตัวอักษรด้วย เพื่อแยกเป็นเลเยอร์แก้ได้ (+1 ภาพ)
+                </label>
+              )}
+              <button className="btn primary srs-aigen-btn" disabled={!!aiBusy || !r.ok} onClick={() => void generateWithAi()}>
+                {aiBusy ? 'กำลังสร้าง…' : result && lastAssetId ? '✨ สร้างใหม่ด้วยคำสั่งเดิม' : '✨ สร้างภาพป้ายด้วย AI'}
+              </button>
+              {aiBusy && <p className="muted small">{aiBusy}</p>}
+            </>
+          )}
+        </div>
         <ol className="srs-steps">
           <li>
             เปิด ChatGPT แนบรูปอ้างอิง <b>ตามลำดับเลข 1, 2, 3…</b> {refs.length ? `(${refs.length} รูป)` : '(ยังไม่มีรูป)'}
@@ -556,14 +642,51 @@ export function SignRefStudio(props: { seedText?: string; onDone: () => void }) 
               {resultCropPct > 2 && <span className="w">สัดส่วนภาพไม่ตรงงาน — จะครอปกลางออกประมาณ {resultCropPct}% (ลากปรับได้ในหน้าออกแบบ)</span>}
               {resultDpi < Math.min(form.dpi, r.recommendedDpi) * 0.75 && <span className="w">ความละเอียดต่ำกว่าเป้าหมาย — กด "ขยายภาพก่อน" แล้วนำภาพที่ขยายมาใส่อีกครั้ง</span>}
             </div>
-            <label className="check">
-              <input type="checkbox" checked={addText} disabled={!lines.length} onChange={(e) => setAddText(e.target.checked)} />
-              ใส่ข้อความจริง {lines.length} บรรทัดเป็นเลเยอร์ตัวอักษร (แก้ได้){!lines.length && ' — ยังไม่ได้พิมพ์ข้อความในข้อ 02'}
-            </label>
-            <div className="srs-actions">
-              <button className="btn primary" disabled={busy || !r.ok} onClick={() => void openInEditor()}>
-                เปิดในหน้าออกแบบ (ขนาดจริง)
-              </button>
+            <div className="srs-split">
+              <label className={`srs-radio${!split ? ' on' : ''}`}>
+                <input type="radio" name="srs-split" checked={!split} onChange={() => setSplit(false)} />
+                <span>
+                  <b>ภาพนี้ไม่มีตัวอักษร → ใช้เป็นฉากหลัง</b>
+                  <small>ใส่ข้อความจริงเป็นเลเยอร์ตัวอักษร แล้วลากจัดเอง</small>
+                </span>
+              </label>
+              <label className={`srs-radio${split ? ' on' : ''}`}>
+                <input type="radio" name="srs-split" checked={split} onChange={() => setSplit(true)} />
+                <span>
+                  <b>ภาพนี้มีตัวอักษร → แยกเลเยอร์ให้แก้ได้</b>
+                  <small>เก็บภาพนี้เป็นต้นแบบ · ฉากหลังไม่มีตัวอักษร · ข้อความจริงวางตรงตำแหน่ง/ขนาด/สีเดิม · องค์ประกอบแยกชิ้น</small>
+                </span>
+              </label>
+            </div>
+            {split ? (
+              <SignLayerSplit
+                draft={result}
+                lines={lines}
+                jobName={form.jobName.trim() || job.label}
+                jobType={form.jobType}
+                widthMm={r.widthMm}
+                heightMm={r.heightMm}
+                dpi={form.dpi}
+                pasteRef={pasteRef}
+                autoClean={aiClean}
+                canAiClean={imageReady}
+                draftAssetId={lastAssetId}
+                onDone={props.onDone}
+              />
+            ) : (
+              <>
+              <label className="check">
+                <input type="checkbox" checked={addText} disabled={!lines.length} onChange={(e) => setAddText(e.target.checked)} />
+                ใส่ข้อความจริง {lines.length} บรรทัดเป็นเลเยอร์ตัวอักษร (แก้ได้){!lines.length && ' — ยังไม่ได้พิมพ์ข้อความในข้อ 02'}
+              </label>
+              <div className="srs-actions">
+                <button className="btn primary" disabled={busy || !r.ok} onClick={() => void openInEditor()}>
+                  เปิดในหน้าออกแบบ (ขนาดจริง)
+                </button>
+              </div>
+              </>
+            )}
+            <div className="srs-actions srs-secondary">
               <button className="btn" disabled={busy} onClick={() => void upscaleFirst()}>
                 ขยายภาพก่อน
               </button>

@@ -11,6 +11,10 @@ export interface ImageProvider {
   readonly model: string;
   generate(input: { prompt: string; width: number; height: number }): Promise<Buffer>;
   edit(input: { image: Buffer; mask?: Buffer | null; prompt: string; width: number; height: number }): Promise<Buffer>;
+  /** สร้างภาพจากคำสั่ง + ภาพอ้างอิงหลายภาพ (ไม่มีภาพ = generate) */
+  compose(input: { prompt: string; images: Buffer[]; width: number; height: number }): Promise<Buffer>;
+  /** สัดส่วนกว้าง/สูงของภาพที่ผู้ให้บริการจะสร้างจริงสำหรับงานขนาดนี้ (ใช้สั่งวางงานในแถบกลาง) */
+  canvasAspect(width: number, height: number): number;
 }
 
 /** ข้อความกำกับทุกคำสั่งสร้างพื้นหลัง: ห้ามมีตัวอักษรในภาพ (ข้อความจริงอยู่บนเลเยอร์แยก) */
@@ -31,6 +35,10 @@ export function pickOpenAiSize(w: number, h: number): '1024x1024' | '1536x1024' 
 export class OpenAiImageProvider implements ImageProvider {
   readonly name = 'openai';
   private client: OpenAI;
+  canvasAspect(width: number, height: number): number {
+    const [w, h] = pickOpenAiSize(width, height).split('x').map(Number);
+    return w! / h!;
+  }
   constructor(apiKey: string, readonly model: string) {
     this.client = new OpenAI({ apiKey });
   }
@@ -54,6 +62,22 @@ export class OpenAiImageProvider implements ImageProvider {
       ...(mask ? { mask: await toFile(mask, 'mask.png', { type: 'image/png' }) } : {}),
       prompt,
       size: pickOpenAiSize(width, height),
+      output_format: 'png',
+      n: 1,
+    });
+    const b64 = res.data?.[0]?.b64_json;
+    if (!b64) throw new HttpError(502, 'Image Provider ไม่ได้ส่งภาพกลับมา');
+    return Buffer.from(b64, 'base64');
+  }
+  async compose({ prompt, images, width, height }: { prompt: string; images: Buffer[]; width: number; height: number }): Promise<Buffer> {
+    if (!images.length) return this.generate({ prompt, width, height });
+    const files = await Promise.all(images.map((b, i) => toFile(b, `ref-${i + 1}.png`, { type: 'image/png' })));
+    const res = await this.client.images.edit({
+      model: this.model,
+      image: files,
+      prompt,
+      size: pickOpenAiSize(width, height),
+      quality: 'high',
       output_format: 'png',
       n: 1,
     });
@@ -89,6 +113,10 @@ export class GeminiImageProvider implements ImageProvider {
     }
     throw new HttpError(502, 'Gemini ไม่ได้ส่งภาพกลับมา');
   }
+  canvasAspect(width: number, height: number): number {
+    const [a, b] = this.aspect(width, height).split(':').map(Number);
+    return a! / b!;
+  }
   private aspect(w: number, h: number): string {
     const ar = w / h;
     const opts: Array<[string, number]> = [['1:1', 1], ['3:2', 1.5], ['2:3', 2 / 3], ['4:3', 4 / 3], ['3:4', 0.75], ['16:9', 16 / 9], ['9:16', 9 / 16], ['21:9', 21 / 9]];
@@ -99,6 +127,9 @@ export class GeminiImageProvider implements ImageProvider {
   }
   edit({ image, prompt, width, height }: { image: Buffer; prompt: string; width: number; height: number }): Promise<Buffer> {
     return this.call([{ text: prompt }, { inline_data: { mime_type: 'image/png', data: image.toString('base64') } }], this.aspect(width, height));
+  }
+  compose({ prompt, images, width, height }: { prompt: string; images: Buffer[]; width: number; height: number }): Promise<Buffer> {
+    return this.call([{ text: prompt }, ...images.map((b) => ({ inline_data: { mime_type: 'image/png', data: b.toString('base64') } }))], this.aspect(width, height));
   }
 }
 

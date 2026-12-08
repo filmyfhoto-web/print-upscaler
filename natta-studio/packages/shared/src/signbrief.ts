@@ -460,6 +460,44 @@ export interface SignImageInput {
   naturalHeight: number;
 }
 
+/** เลเยอร์ภาพเต็มงานรวมระยะตัดตก (ครอปกลางให้สัดส่วนพอดี) — ล็อกไว้เป็นฉากหลัง */
+export function signCoverImageLayer(im: SignImageInput, W: number, H: number, bleed: number, name: string, opts: { visible?: boolean; role?: ImageLayer['role'] } = {}): ImageLayer {
+  const fw = W + 2 * bleed;
+  const fh = H + 2 * bleed;
+  const aspect = fw / fh;
+  let crop = { x: 0, y: 0, width: im.naturalWidth, height: im.naturalHeight };
+  if (im.naturalWidth / im.naturalHeight > aspect) {
+    const cw = im.naturalHeight * aspect;
+    crop = { x: (im.naturalWidth - cw) / 2, y: 0, width: cw, height: im.naturalHeight };
+  } else {
+    const ch = im.naturalWidth / aspect;
+    crop = { x: 0, y: (im.naturalHeight - ch) / 2, width: im.naturalWidth, height: ch };
+  }
+  return {
+    id: newId('img'),
+    name,
+    role: opts.role ?? 'background',
+    type: 'image',
+    src: im.src,
+    naturalWidth: im.naturalWidth,
+    naturalHeight: im.naturalHeight,
+    crop,
+    x: -bleed,
+    y: -bleed,
+    width: fw,
+    height: fh,
+    rotation: 0,
+    opacity: 1,
+    locked: true,
+    visible: opts.visible ?? true,
+    flipX: false,
+    flipY: false,
+    preserveOriginal: false,
+    cornerRadius: 0,
+    mask: 'none',
+  } as ImageLayer;
+}
+
 /**
  * นำภาพจาก ChatGPT มาทำเป็นงานพิมพ์ขนาดจริง: ภาพเต็มพื้นที่ (รวมระยะตัดตก ครอปกลางไม่ยืด)
  * + โหมดไม่มีตัวอักษร: ใส่ข้อความจริงเป็นเลเยอร์ตัวอักษร (แก้ได้ สะกดตรงทุกตัว) ให้ร้านลากจัดตำแหน่ง
@@ -480,43 +518,7 @@ export function buildSignDocumentFromImage(input: {
   const bleed = job.bleedMm;
   const safe = Math.min(job.safeMm, Math.min(W, H) * 0.2);
   const doc = createEmptyDocument(input.name, W, H, Math.max(72, Math.min(1200, Math.round(input.dpi))), bleed, safe);
-  const im = input.image;
-  const fw = W + 2 * bleed;
-  const fh = H + 2 * bleed;
-  const aspect = fw / fh;
-  let crop = { x: 0, y: 0, width: im.naturalWidth, height: im.naturalHeight };
-  if (im.naturalWidth / im.naturalHeight > aspect) {
-    const cw = im.naturalHeight * aspect;
-    crop = { x: (im.naturalWidth - cw) / 2, y: 0, width: cw, height: im.naturalHeight };
-  } else {
-    const ch = im.naturalWidth / aspect;
-    crop = { x: 0, y: (im.naturalHeight - ch) / 2, width: im.naturalWidth, height: ch };
-  }
-  const layers: Layer[] = [
-    {
-      id: newId('img'),
-      name: 'ภาพจาก ChatGPT (ฉากหลัง)',
-      role: 'background',
-      type: 'image',
-      src: im.src,
-      naturalWidth: im.naturalWidth,
-      naturalHeight: im.naturalHeight,
-      crop,
-      x: -bleed,
-      y: -bleed,
-      width: fw,
-      height: fh,
-      rotation: 0,
-      opacity: 1,
-      locked: true,
-      visible: true,
-      flipX: false,
-      flipY: false,
-      preserveOriginal: false,
-      cornerRadius: 0,
-      mask: 'none',
-    } as ImageLayer,
-  ];
+  const layers: Layer[] = [signCoverImageLayer(input.image, W, H, bleed, 'ภาพจาก ChatGPT (ฉากหลัง)')];
   const lines = input.addTextLayers ? input.texts.map((t) => t.trim()).filter(Boolean).slice(0, SIGN_BRIEF_TEXT_MAX_LINES) : [];
   if (lines.length) {
     const areaW = W - 2 * safe;

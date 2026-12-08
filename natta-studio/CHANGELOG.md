@@ -595,3 +595,43 @@
   `apps/desktop/src/dialogs/AiSignDialog.tsx`, `apps/desktop/src/photolab/PhotoLab.tsx`, `apps/desktop/src/photolab/labdata.ts`, `apps/desktop/src/photolab/pipeline.ts`, `apps/desktop/src/lib/assets.ts`, `apps/desktop/src/styles.css`,
   `README.md`, `docs/USER_GUIDE.md`, `CHANGELOG.md`
 - ไม่เปลี่ยน: ฐานข้อมูลเซิร์ฟเวอร์ (ไม่มี migration), Backend, `render.yaml`, ระบบ NATTA GROUP / print-upscaler เดิม
+
+## V4.4 — ให้ AI ออกแบบภาพป้ายในโปรแกรม + แยกเป็นเลเยอร์ + แถบ AI ปรับงาน — ยังไม่ขึ้นระบบจริง รอตรวจ
+
+### เพิ่ม
+- **สร้างภาพป้ายสมจริงในโปรแกรม** (หน้าออกแบบจากภาพอ้างอิง → กล่อง "✨ ให้ AI ออกแบบภาพป้ายในโปรแกรม")
+  - `POST /api/ai/sign-design` → Image Provider `compose()` (OpenAI images.edit หลายภาพ / generate, Gemini หลาย inline_data)
+  - ส่งรูปอ้างอิงเฉพาะเมื่อผู้ใช้ติ๊ก `sendReferences` (ค่าเริ่มต้นไม่ส่ง) · บอกสถานะตามจริงเมื่อยังไม่เข้าสู่ระบบ/ไม่มี Key · แสดงงบวันนี้ที่เหลือ
+  - ป้ายสัดส่วนยาว/สูงกว่าที่ AI สร้างได้ → เพิ่มคำสั่ง "วางงานทั้งหมดในแถบกลาง" แล้วเซิร์ฟเวอร์ครอปแถบนั้น (ภาพที่ได้มีสัดส่วนเท่าป้าย)
+  - โหมดให้ AI ใส่ตัวอักษร → สั่ง `POST /api/ai/remove-text` ต่ออัตโนมัติได้ฉากหลังไม่มีตัวอักษร (ต่อขอบภาพให้เท่าสัดส่วน AI ก่อนส่ง แล้วตัดกลับ — ขนาด/ตำแหน่งตรงภาพเดิม)
+  - ปุ่ม "สร้างใหม่ด้วยคำสั่งเดิม"
+- **แยกภาพ AI เป็นเลเยอร์** (ช่อง 04) — ฉากหลังไม่มีตัวอักษร (ล็อก) · "ต้นแบบจาก AI" (ซ่อนไว้เทียบ) · องค์ประกอบแยกชิ้น (ตัดพื้นขาว) · ตัวอักษรจริงตามข้อความลูกค้าทุกตัว
+  - หาตำแหน่งตัวอักษรจากความต่างของภาพมี/ไม่มีตัวอักษร (`detectTextBoxesByDiff`) หรือ OCR ในเครื่อง · จับคู่ข้อความ (`matchTextRegions`) · เดาสีตัวอักษร + เส้นขอบ (`guessTextColors`)
+  - ตัวอักษรที่เกินขอบงานถูกย่อ/เลื่อนเข้ามาในขอบตัด · บรรทัดที่หาไม่เจอวางให้ลากเอง "(วางเอง)" · ตั้งเป็นข้อความบังคับให้ preflight ตรวจ
+- **แถบ ✨ AI ปรับงาน** ในหน้าออกแบบ — พื้นหลัง / องค์ประกอบ / ข้อความ AI
+  - `POST /api/ai/layer-edit` ภาพใหม่แทนที่ในเลเยอร์เดิม (กรอบเดิม ครอปกลาง) ย้อนกลับได้ · ปฏิเสธภาพ `preserveOriginal` (409)
+  - สร้างพื้นหลังใหม่ / องค์ประกอบใหม่ · ส่งไปปรับที่ ChatGPT (ฟรี) แล้ววางภาพกลับแทนที่เลเยอร์
+  - คำสั่งแก้ภาพลงท้ายด้วย "ห้ามใส่ตัวอักษร/โลโก้" เสมอ
+- **สไตล์ตัวอักษรสำเร็จรูป 46 แบบ** (เดิม 6) แบ่ง 6 หมวด พร้อมชิปกรองหมวด — ออกแบบใหม่ทั้งหมด
+
+### แก้บั๊ก (พบระหว่างทดสอบ)
+- ป้ายเมนูที่อยู่แถวเดียวกันแต่ห่างกัน (เช่น ชื่อเมนูใต้จานแต่ละใบ) ถูกรวมเป็นบรรทัดเดียว → รวมเฉพาะคำที่ห่างระดับเว้นวรรค (regression test)
+- ภาพ AI 3:2 กับป้าย 5:1 ทำให้ตัวอักษรหลุดขอบเมื่อครอป → สั่งวางงานในแถบกลาง + ครอปที่เซิร์ฟเวอร์ (test)
+
+### ระบบจำกัดค่าใช้จ่าย / ความเป็นส่วนตัว
+- ทุก route ใหม่ผ่าน `ctx.budget.assertWithin()` และบันทึก `ai_usage` (รวมครั้งที่ล้มเหลว) · ไม่มี Image Provider → 503 พร้อมข้อความไทย
+- ไม่ส่งชื่อลูกค้า/เลขที่งาน · รูปอ้างอิงส่งเฉพาะเมื่อติ๊ก · Key อยู่ที่ Backend เท่านั้น
+
+### ยังไม่มี / ข้อจำกัด (ตามจริง)
+- **ยังไม่ได้ทดสอบกับ OpenAI / Gemini จริง** — ทดสอบด้วยเซิร์ฟเวอร์จำลอง OpenAI ในเครื่อง (e2e) และ test double (API test) เท่านั้น เพราะไม่มี Key ในสภาพแวดล้อมพัฒนา
+- คุณภาพภาพ/การทำตามคำสั่ง (แถบกลาง ลบตัวอักษรครบ ไม่เปลี่ยนฉาก) ขึ้นกับผู้ให้บริการ AI — ต้องตรวจทุกครั้ง
+- ภาพจาก AI ~1,536 px ต้องขยายก่อนพิมพ์ใหญ่ · ไฟล์ส่งออก CMYK/เวกเตอร์ เหมือนเดิม (ไม่มีอะไรเปลี่ยน)
+- ลบตัวอักษรในเครื่องใช้ได้ดีกับพื้นเรียบ · OCR หาตัวอักษรตกแต่งหนา ๆ ไม่ค่อยเจอ · สี/เส้นขอบที่เดาอาจได้ไม่ครบทุกชั้น
+
+### แก้ไขไฟล์
+- ใหม่: `packages/shared/src/signlayers.ts`, `packages/shared/test/signlayers.test.ts`, `apps/desktop/src/dialogs/SignLayerSplit.tsx`, `apps/desktop/src/components/AiLayerBar.tsx`, `apps/desktop/src/lib/aistatus.ts`, `apps/desktop/src/lib/measure.ts`
+- แก้: `packages/shared/src/index.ts`, `packages/shared/src/signbrief.ts` (แยก `signCoverImageLayer` — ผลเดิมไม่เปลี่ยน), `packages/shared/src/textstyles.ts`, `packages/shared/test/textstyles.test.ts`,
+  `apps/server/src/ai/image-provider.ts`, `apps/server/src/routes/ai.ts`, `apps/server/test/api.test.ts`,
+  `apps/desktop/src/App.tsx`, `apps/desktop/src/dialogs/SignRefStudio.tsx`, `apps/desktop/src/dialogs/TextReplaceDialog.tsx`, `apps/desktop/src/components/PropertiesPanel.tsx`, `apps/desktop/src/editor/EditorController.ts`, `apps/desktop/src/lib/api.ts`, `apps/desktop/src/styles.css`,
+  `README.md`, `docs/USER_GUIDE.md`, `CHANGELOG.md`
+- ไม่เปลี่ยน: ฐานข้อมูล (ไม่มี migration — `ai_usage.operation` เป็น TEXT อยู่แล้ว), `render.yaml`, ระบบ NATTA GROUP / print-upscaler เดิม

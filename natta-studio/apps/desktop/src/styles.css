@@ -624,6 +624,13 @@ label.attach { position: relative; }
 .text-styles button:hover { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
 .text-styles .ts-sample { font-family: 'Kanit', 'Sarabun UI', sans-serif; font-weight: 800; font-size: 24px; line-height: 1.15; background-clip: text; -webkit-background-clip: text; paint-order: stroke fill; }
 .text-styles small { color: #fff; font-size: 11px; opacity: .9; }
+.ts-sample-wrap { position: relative; display: inline-grid; line-height: 1.15; }
+.ts-sample-wrap > .ts-sample { grid-area: 1 / 1; font-size: inherit; }
+.ts-sample.ts-under { z-index: 0; }
+.ts-sample-wrap > .ts-sample:not(.ts-under) { z-index: 1; }
+.ts-groups { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.ts-groups button { padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border, #2a3441); background: transparent; color: inherit; font-size: 11.5px; cursor: pointer; }
+.ts-groups button.on { background: var(--blue); border-color: var(--blue); color: #fff; }
 
 /* ธีมมืด (Dark Studio) — เปลี่ยนเฉพาะหน้าจอโปรแกรม ไม่เปลี่ยนสีงานออกแบบ */
 :root[data-theme='dark'] {
@@ -941,6 +948,23 @@ textarea.pl-input { resize: vertical; }
 @media (max-width: 1360px) { .srs { grid-template-columns: 1fr 1fr; } .srs > .srs-card:last-child { grid-column: 1 / -1; } }
 .srs, .srs-ready, .srs-radio { text-align: left; }
 .srs-radio input[type='radio'] { width: auto; flex: none; margin: 4px 0 0; accent-color: var(--blue); }
+/* 04 แยกเลเยอร์ */
+.srs-split { display: grid; gap: 6px; margin: 8px 0; }
+.srs-secondary { grid-template-columns: repeat(2, 1fr); margin-top: 8px; }
+.sls { display: grid; gap: 10px; }
+.sls-step { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.sls-step > b { font-size: 13.5px; }
+.sls-step select, .sls-input { width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: var(--surface, #fff); color: inherit; }
+.sls-row { display: flex; gap: 8px; align-items: stretch; }
+.sls-row .btn { flex: none; white-space: nowrap; }
+.sls-slot { position: relative; flex: 1; display: grid; place-items: center; min-height: 84px; padding: 6px; border: 2px dashed #9DB9D8; border-radius: 10px; background: var(--ivory); color: var(--muted); font-size: 12.5px; text-align: center; }
+.sls-slot img { max-width: 100%; max-height: 120px; border-radius: 6px; }
+.sls-x { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border-radius: 50%; border: 0; background: rgba(16, 42, 67, .8); color: #fff; font-size: 11px; cursor: pointer; }
+.sls-els { display: flex; flex-wrap: wrap; gap: 6px; }
+.sls-el { position: relative; width: 72px; height: 72px; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); background: #fff; }
+.sls-el img { width: 100%; height: 100%; object-fit: contain; }
+.sls-add { width: 72px; height: 72px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 2px dashed #9DB9D8; border-radius: 8px; background: var(--ivory); color: var(--navy, #102A43); font-size: 12px; cursor: pointer; }
+.sls-add small { color: var(--muted); font-size: 10.5px; }
 .srs-ready { align-items: flex-start; }
 /* คลังชุดภาพจริง */
 .pl-outfit.real { padding: 0; }
@@ -957,3 +981,34 @@ textarea.pl-input { resize: vertical; }
 .pl-outfit.real .pl-tick { left: 4px; right: auto; }
 .pl-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--pl-muted); }
 .pl-btn.small { padding: 6px 10px; font-size: 12.5px; }
+
+/* ===== แถบ AI ปรับงาน (ใต้พื้นที่ออกแบบ) ===== */
+.center { position: relative; }
+.ailb-pill { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 20; padding: 8px 18px; border-radius: 999px; border: 1px solid rgba(63,130,196,.5); background: linear-gradient(135deg, #102A43, #1d4f80); color: #fff; font: inherit; font-weight: 600; box-shadow: 0 6px 20px rgba(0,0,0,.25); cursor: pointer; }
+.ailb-pill:hover { filter: brightness(1.12); }
+.ailb { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 20; width: min(820px, calc(100% - 40px)); display: grid; gap: 8px; padding: 10px 12px; border-radius: 14px; background: var(--panel, #fff); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.28); }
+.ailb-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ailb-tabs { display: flex; gap: 4px; }
+.ailb-tabs button { padding: 5px 12px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.ailb-tabs button.on { background: rgba(63,130,196,.14); border-color: var(--blue); color: var(--blue); font-weight: 600; }
+.ailb-target { font-size: 12.5px; color: var(--muted); flex: 1; min-width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ailb-budget { font-size: 12px; color: var(--muted); }
+.ailb-x { width: 26px; height: 26px; border-radius: 50%; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.ailb-body { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: stretch; }
+.ailb-body textarea { width: 100%; resize: none; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); font: inherit; font-size: 13.5px; background: var(--surface, #fff); color: inherit; }
+.ailb-actions { display: grid; grid-template-columns: repeat(2, minmax(150px, auto)); gap: 6px; }
+.ailb-actions .btn { white-space: nowrap; font-size: 12.5px; padding: 6px 10px; }
+.ailb-chips { display: flex; gap: 5px; flex-wrap: wrap; }
+.ailb-chips button { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.ailb-chips button:hover { border-color: var(--blue); color: var(--blue); }
+.ailb-paste { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px 8px; border-radius: 8px; background: rgba(63,130,196,.08); font-size: 12.5px; }
+.ailb-note { font-size: 12px; color: var(--muted); }
+.ailb-note.warn { color: #B26A00; }
+
+/* ===== สร้างภาพป้ายด้วย AI ในโปรแกรม ===== */
+.srs-aigen { display: grid; gap: 6px; margin: 10px 0; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--blue); background: linear-gradient(135deg, rgba(63,130,196,.10), rgba(63,130,196,.03)); }
+.srs-aigen.off { border-style: dashed; border-color: var(--line); background: transparent; }
+.srs-aigen-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.srs-aigen-head span { font-size: 12px; color: var(--muted); }
+.srs-aigen-btn { width: 100%; padding: 10px; font-size: 14.5px; }
+.sls-col { display: grid; gap: 6px; flex: none; align-content: start; }

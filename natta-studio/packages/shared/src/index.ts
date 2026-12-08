@@ -26,3 +26,4 @@ export * from './menu';
 export * from './photolab';
 export * from './photolab-outfits';
 export * from './signbrief';
+export * from './signlayers';
