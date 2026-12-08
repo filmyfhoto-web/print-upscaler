@@ -13,4 +13,6 @@ export interface AppContext {
   images: ImageProvider | null;
   budget: AiBudget;
   audit(userId: number | null, action: string, target?: string): Promise<void>;
+  /** โหลด API Key/ผู้ให้บริการจากฐานข้อมูล (ที่ผู้ดูแลตั้งในแอป) + Environment แล้วสร้าง AI ใหม่ */
+  reloadAi(): Promise<void>;
 }

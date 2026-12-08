@@ -44,6 +44,8 @@ export type DialogName =
   | 'aiSign'
   | 'portrait'
   | 'menu'
+  | 'prompts'
+  | 'aiSettings'
   | null;
 
 export type RightPanel = 'properties' | 'layers' | 'ai' | 'library' | 'job';
@@ -58,6 +60,10 @@ interface AppState {
   toasts: Toast[];
   busy: string | null;
   progress: { done: number; total: number; label: string } | null;
+  /** พร้อมท์ที่ส่งมาจากคลังพร้อมท์ให้แถบ AI เติมลงช่อง (ใช้แล้วล้าง) */
+  aiSeed: AiSeed | null;
+  /** หน้าจอ Photo Lab (เต็มจอ) */
+  photoLab: boolean;
 
   openTab(doc: DesignDocument, opts?: { meta?: Partial<ProjectMeta>; filePath?: string | null; cloudUpdatedAt?: string | null; fitText?: boolean }): Tab;
   closeTab(id: string): void;
@@ -71,6 +77,14 @@ interface AppState {
   dismissToast(id: number): void;
   setBusy(label: string | null): void;
   setProgress(p: AppState['progress']): void;
+  seedAi(seed: AiSeed | null): void;
+  setPhotoLab(open: boolean): void;
+}
+
+export interface AiSeed {
+  target: 'layout' | 'edit' | 'background';
+  text: string;
+  required: string[];
 }
 
 let toastId = 0;
@@ -87,6 +101,8 @@ export const useApp = create<AppState>((set, get) => ({
   toasts: [],
   busy: null,
   progress: null,
+  aiSeed: null,
+  photoLab: false,
 
   openTab(doc, opts = {}) {
     const controller = new EditorController(doc);
@@ -129,6 +145,12 @@ export const useApp = create<AppState>((set, get) => ({
   },
   setRightPanel(p) {
     set({ rightPanel: p });
+  },
+  seedAi(seed) {
+    set(seed ? { aiSeed: seed, rightPanel: 'ai' } : { aiSeed: null });
+  },
+  setPhotoLab(open) {
+    set({ photoLab: open });
   },
   toast(kind, text) {
     const id = ++toastId;

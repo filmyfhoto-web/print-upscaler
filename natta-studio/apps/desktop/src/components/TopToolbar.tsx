@@ -166,9 +166,14 @@ export function TopToolbar() {
         {s.user ? (
           <>
             {s.user.role === 'admin' && (
-              <button className="tb-btn" onClick={() => s.openDialog('users')}>
-                ผู้ใช้
-              </button>
+              <>
+                <button className="tb-btn" onClick={() => s.openDialog('users')}>
+                  ผู้ใช้
+                </button>
+                <button className="tb-btn" onClick={() => s.openDialog('aiSettings')} title="ใส่ API Key และทดสอบการเชื่อมต่อ AI">
+                  ตั้งค่า AI
+                </button>
+              </>
             )}
             <button className="tb-btn" onClick={() => s.openDialog('settings')} title="บัญชีและเซิร์ฟเวอร์">
               <span className="avatar">{s.user.displayName.slice(0, 1)}</span>

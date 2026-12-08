@@ -1,3 +1,4 @@
+import { AiLayerBar } from './components/AiLayerBar';
 import { useEffect, useState } from 'react';
 import { useApp, reportError, activeTab } from './store/app';
 import { api } from './lib/api';
@@ -24,6 +25,8 @@ import { ImageHubDialog } from './dialogs/ImageHubDialog';
 import { AiSignDialog } from './dialogs/AiSignDialog';
 import { PortraitDialog } from './dialogs/PortraitDialog';
 import { MenuDialog } from './dialogs/MenuDialog';
+import { PromptLibraryDialog } from './components/PromptLibrary';
+import { PhotoLab } from './photolab/PhotoLab';
 import { assets } from './lib/assets';
 import { LibraryDialog } from './dialogs/LibraryDialog';
 import { NewDocumentDialog } from './dialogs/NewDocumentDialog';
@@ -31,6 +34,7 @@ import { ExportDialog } from './dialogs/ExportDialog';
 import { TemplatesDialog } from './dialogs/TemplatesDialog';
 import { ProjectsDialog } from './dialogs/ProjectsDialog';
 import { LoginDialog, SettingsDialog, UsersDialog } from './dialogs/AccountDialogs';
+import { AiSettingsDialog } from './dialogs/AiSettingsDialog';
 import { SaveTemplateDialog, ShortcutsDialog, AboutDialog } from './dialogs/MiscDialogs';
 import { fonts } from './editor/fonts';
 import { StudioSidebar, ModuleGrid, useStudioModules } from './components/StudioHome';
@@ -290,10 +294,12 @@ export function App() {
           {s.tabs.map((t) => (
             <CanvasView key={t.id} tab={t} active={t.id === s.activeId} />
           ))}
+          {s.tabs.length > 0 && <AiLayerBar />}
         </main>
         {s.tabs.length > 0 && <RightPanel />}
       </div>
       <StatusBar />
+      {s.photoLab && <PhotoLab />}
       {s.dialog === 'new' && <NewDocumentDialog />}
       {s.dialog === 'export' && <ExportDialog />}
       {s.dialog === 'templates' && <TemplatesDialog />}
@@ -301,6 +307,7 @@ export function App() {
       {s.dialog === 'login' && <LoginDialog />}
       {s.dialog === 'settings' && <SettingsDialog />}
       {s.dialog === 'users' && <UsersDialog />}
+      {s.dialog === 'aiSettings' && <AiSettingsDialog />}
       {s.dialog === 'saveTemplate' && <SaveTemplateDialog />}
       {s.dialog === 'shortcuts' && <ShortcutsDialog />}
       {s.dialog === 'about' && <AboutDialog />}
@@ -317,6 +324,7 @@ export function App() {
       {s.dialog === 'aiSign' && <AiSignDialog />}
       {s.dialog === 'portrait' && <PortraitDialog />}
       {s.dialog === 'menu' && <MenuDialog />}
+      {s.dialog === 'prompts' && <PromptLibraryDialog />}
       {s.dialog === 'library' && <LibraryDialog />}
       {s.busy && !s.progress && <div className="busy-overlay" />}
       <Toasts />

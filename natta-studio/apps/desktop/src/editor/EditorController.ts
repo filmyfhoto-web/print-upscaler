@@ -829,7 +829,7 @@ export class EditorController {
   }
 
   /** แทนที่ไฟล์ภาพของเลเยอร์เดิม (หลังปรับภาพ/ลบพื้นหลัง/ขยาย) โดยคงตำแหน่งและขนาด */
-  async replaceImageSource(id: string, asset: StoredAsset, keepCropRatio = true) {
+  async replaceImageSource(id: string, asset: StoredAsset, keepCropRatio = true, fit: 'keep' | 'cover' = 'keep') {
     const l = this.getDocument().layers.find((x) => x.id === id);
     if (!l || l.type !== 'image') return;
     const sx = asset.width / l.naturalWidth;
@@ -841,6 +841,17 @@ export class EditorController {
       naturalHeight: asset.height,
       crop: l.crop && keepCropRatio && Math.abs(sx - sy) < 0.01 ? { x: l.crop.x * sx, y: l.crop.y * sy, width: l.crop.width * sx, height: l.crop.height * sy } : null,
     };
+    if (fit === 'cover' && !(l.crop && keepCropRatio && Math.abs(sx - sy) < 0.01)) {
+      // คงกรอบเดิมบนงาน (เช่น ฉากหลังเต็มป้าย) — ครอปกลางภาพใหม่ให้เต็มกรอบโดยไม่ยืด
+      const frame = l.width / l.height;
+      if (asset.width / asset.height > frame) {
+        const cw = asset.height * frame;
+        next.crop = { x: (asset.width - cw) / 2, y: 0, width: cw, height: asset.height };
+      } else {
+        const ch = asset.width / frame;
+        next.crop = { x: 0, y: (asset.height - ch) / 2, width: asset.width, height: ch };
+      }
+    }
     if (!next.crop) {
       // ภาพถูกขยายฉาก: ปรับกรอบตามสัดส่วนใหม่ (ความสูงเท่าเดิม)
       const ar = asset.width / asset.height;

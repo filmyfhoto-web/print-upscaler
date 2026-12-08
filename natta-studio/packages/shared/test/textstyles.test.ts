@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { TEXT_STYLE_PRESETS, textStyleValues, TextLayerSchema, captureTextStyle, savedTextStyleValues, parseSavedTextStyles } from '../src';
 
 describe('text style presets', () => {
-  it('six presets produce valid text layer values that scale with font size', () => {
-    expect(TEXT_STYLE_PRESETS.map((p) => p.label)).toEqual(['ทอง 3D', 'เงินโครเมียม', 'แดงทอง', 'นีออนชมพู', 'เขียวทอง', 'ขาวคลาสสิก']);
+  it('presets produce valid text layer values that scale with font size', () => {
+    expect(TEXT_STYLE_PRESETS.length).toBeGreaterThanOrEqual(45);
+    expect(new Set(TEXT_STYLE_PRESETS.map((p) => p.id)).size).toBe(TEXT_STYLE_PRESETS.length);
+    expect(TEXT_STYLE_PRESETS.every((p) => p.group)).toBe(true);
+    expect(TEXT_STYLE_PRESETS.slice(0, 6).map((p) => p.label)).toEqual(['ทอง 3D', 'เงินโครเมียม', 'แดงทอง', 'นีออนชมพู', 'เขียวทอง', 'ขาวคลาสสิก']);
     for (const p of TEXT_STYLE_PRESETS) {
       const small = textStyleValues(p, 20);
       const big = textStyleValues(p, 200);
@@ -11,7 +14,7 @@ describe('text style presets', () => {
       expect(layer.strokes.length).toBe(p.strokes.length);
       // ชั้นนอกสุด (หนาสุด) มาก่อน
       for (let i = 1; i < big.strokes.length; i++) expect(big.strokes[i - 1]!.width).toBeGreaterThanOrEqual(big.strokes[i]!.width);
-      expect(big.strokes[0]!.width).toBeCloseTo(small.strokes[0]!.width * 10, 0);
+      if (big.strokes.length) expect(big.strokes[0]!.width).toBeCloseTo(small.strokes[0]!.width * 10, 0);
     }
   });
 });

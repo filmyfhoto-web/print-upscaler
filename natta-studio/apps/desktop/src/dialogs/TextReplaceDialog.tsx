@@ -6,6 +6,7 @@ import { useEditor } from '../hooks';
 import { assets } from '../lib/assets';
 import { analyzeImageText, processAsset } from '../lib/imagetools';
 import { fonts } from '../editor/fonts';
+import { measureEm } from '../lib/measure';
 
 const VW = 600;
 const VH = 420;
@@ -26,24 +27,6 @@ interface Entry {
 }
 
 type Erase = 'erase' | 'cover' | 'keep';
-
-/** วัดขนาดข้อความด้วยฟอนต์จริง (หน่วย em) — ใช้คำนวณขนาดตัวอักษรให้ทับข้อความเดิมพอดี */
-async function measureEm(text: string, family: string, weight: number, lineHeight: number): Promise<{ widthEm: number; heightEm: number }> {
-  await fonts.ensure(family, weight).catch(() => false);
-  const g = document.createElement('canvas').getContext('2d')!;
-  g.font = `${weight} 100px "${family}"`;
-  const lines = text.split('\n');
-  let w = 0;
-  let asc = 0;
-  let desc = 0;
-  for (const l of lines) {
-    const m = g.measureText(l || ' ');
-    w = Math.max(w, m.width);
-    asc = Math.max(asc, m.actualBoundingBoxAscent);
-    desc = Math.max(desc, m.actualBoundingBoxDescent);
-  }
-  return { widthEm: w / 100, heightEm: ((lines.length - 1) * lineHeight * 100 + asc + desc) / 100 };
-}
 
 /** แทนข้อความในภาพด้วยตัวอักษรจริง: เลือกกรอบ → OCR อ่านให้ → ผู้ใช้ตรวจ/แก้ → ลบข้อความเดิม + วางเลเยอร์ข้อความ */
 export function TextReplaceDialog() {

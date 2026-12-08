@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Layer, TextLayer, ShapeLayer, ImageLayer, TextStroke, Shadow, ImageAdjust, ImageProcessOp } from '@natta/shared';
-import { effectiveDpi, findOrphanMarks, normalizeThai, formatLength, scaleForTargetDpi, upscaledSize, maxUpscaleStrength, clampUpscaleStrength, defaultUpscaleStrength, exceedsUpscaleOutput, AI_UPSCALE_MAX_SCALE, AI_UPSCALE_MAX_TOTAL, AI_UPSCALE_MAX_OUTPUT_MP, TEXT_STYLE_PRESETS, textStyleValues, fillToCss, captureTextStyle, savedTextStyleValues, newId, type SavedTextStyle } from '@natta/shared';
+import { effectiveDpi, findOrphanMarks, normalizeThai, formatLength, scaleForTargetDpi, upscaledSize, maxUpscaleStrength, clampUpscaleStrength, defaultUpscaleStrength, exceedsUpscaleOutput, AI_UPSCALE_MAX_SCALE, AI_UPSCALE_MAX_TOTAL, AI_UPSCALE_MAX_OUTPUT_MP, TEXT_STYLE_PRESETS, TEXT_STYLE_GROUPS, textStyleValues, type TextStylePreset, type TextStyleGroup, fillToCss, captureTextStyle, savedTextStyleValues, newId, type SavedTextStyle } from '@natta/shared';
 import { useEditor } from '../hooks';
 import { fonts } from '../editor/fonts';
 import { Field, NumberInput, ColorInput, FillEditor, Section } from './ui';
@@ -281,6 +281,80 @@ function SavedStyles({ layer }: { layer: TextLayer }) {
   );
 }
 
+/** การ์ดตัวอย่างสไตล์: เส้นขอบชั้นนอก/ใน + เงา ตามค่าจริงของสไตล์ (ย่อส่วน) */
+export function StyleSample({ p, size = 24 }: { p: Pick<TextStylePreset, 'fill' | 'strokes' | 'shadow'>; size?: number }) {
+  const outer = p.strokes[0];
+  const inner = p.strokes[1];
+  const sw = (r: number) => Math.max(1, Math.min(size * 0.22, r * size * 1.6));
+  const filter = p.shadow ? `drop-shadow(${(p.shadow.offsetX * size).toFixed(1)}px ${(p.shadow.offsetY * size).toFixed(1)}px ${(p.shadow.blur * size).toFixed(1)}px ${p.shadow.color})` : undefined;
+  const stroke = inner ?? outer;
+  return (
+    <span className="ts-sample-wrap" style={{ fontSize: size, filter }}>
+      {inner && outer && (
+        <span className="ts-sample ts-under" aria-hidden style={{ color: outer.color, WebkitTextStroke: `${sw(outer.ratio)}px ${outer.color}` }}>
+          สวย
+        </span>
+      )}
+      <span
+        className="ts-sample"
+        style={{
+          backgroundImage: typeof p.fill === 'string' ? undefined : fillToCss(p.fill),
+          color: typeof p.fill === 'string' ? p.fill : 'transparent',
+          WebkitTextStroke: stroke ? `${sw(stroke.ratio)}px ${stroke.color}` : undefined,
+        }}
+      >
+        สวย
+      </span>
+    </span>
+  );
+}
+
+/** สไตล์สำเร็จรูป (กรองตามหมวด) — กดครั้งเดียวได้สี + เส้นขอบหลายชั้น + เงา เป็นค่าจริงที่แก้ต่อได้ */
+function PresetStyles({ layer }: { layer: TextLayer }) {
+  const { ed } = useEditor();
+  const [group, setGroup] = useState<TextStyleGroup | 'all'>('all');
+  if (!ed) return null;
+  const list = group === 'all' ? TEXT_STYLE_PRESETS : TEXT_STYLE_PRESETS.filter((p) => p.group === group);
+  return (
+    <>
+      <div className="ts-groups">
+        <button className={group === 'all' ? 'on' : ''} onClick={() => setGroup('all')}>
+          ทั้งหมด {TEXT_STYLE_PRESETS.length}
+        </button>
+        {TEXT_STYLE_GROUPS.map((g) => (
+          <button key={g.id} className={group === g.id ? 'on' : ''} onClick={() => setGroup(g.id)}>
+            {g.label}
+          </button>
+        ))}
+      </div>
+      <div className="text-styles">
+        {list.map((p) => (
+          <button
+            key={p.id}
+            title={`ใช้สไตล์ ${p.label} (สี + เส้นขอบ ${p.strokes.length} ชั้น${p.shadow ? ' + เงา' : ''} — แก้ต่อได้ / ย้อนกลับ Ctrl+Z)`}
+            style={{ background: p.tile }}
+            onClick={() => {
+              const v = textStyleValues(p, layer.fontSize);
+              void ed.updateText({ fill: v.fill, strokes: v.strokes }).then(() => ed.updateAppearance({ shadow: v.shadow }));
+            }}
+          >
+            <StyleSample p={p} />
+            <small style={{ color: isLightTile(p.tile) ? '#1A1A1A' : '#FFFFFF' }}>{p.label}</small>
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function isLightTile(hex: string): boolean {
+  const n = parseInt(hex.replace('#', '').slice(0, 6), 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  return 0.299 * r + 0.587 * g + 0.114 * b > 160;
+}
+
 function TextSection({ layer }: { layer: TextLayer }) {
   const { ed } = useEditor();
   const families = useFontList();
@@ -364,32 +438,7 @@ function TextSection({ layer }: { layer: TextLayer }) {
         {layer.text.includes('\n') && layer.curve === 0 && <div className="muted small">ข้อความโค้งใช้ได้กับข้อความบรรทัดเดียว</div>}
       </Section>
       <Section title="สไตล์สำเร็จรูป">
-        <div className="text-styles">
-          {TEXT_STYLE_PRESETS.map((p) => (
-            <button
-              key={p.id}
-              title={`ใช้สไตล์ ${p.label} (สี + เส้นขอบ + เงา — แก้ต่อได้ / ย้อนกลับ Ctrl+Z)`}
-              style={{ background: p.tile }}
-              onClick={() => {
-                const v = textStyleValues(p, layer.fontSize);
-                void ed.updateText({ fill: v.fill, strokes: v.strokes }).then(() => ed.updateAppearance({ shadow: v.shadow }));
-              }}
-            >
-              <span
-                className="ts-sample"
-                style={{
-                  backgroundImage: typeof p.fill === 'string' ? undefined : fillToCss(p.fill),
-                  color: typeof p.fill === 'string' ? p.fill : 'transparent',
-                  WebkitTextStroke: p.strokes[0] ? `1.5px ${p.strokes[0].color}` : undefined,
-                  filter: p.shadow ? `drop-shadow(${p.shadow.offsetX * 30}px ${p.shadow.offsetY * 30}px ${p.shadow.blur * 30}px ${p.shadow.color})` : undefined,
-                }}
-              >
-                สวย
-              </span>
-              <small>{p.label}</small>
-            </button>
-          ))}
-        </div>
+        <PresetStyles layer={layer} />
         <SavedStyles layer={layer} />
       </Section>
       <Section title="สีตัวอักษร">
@@ -816,17 +865,20 @@ function DocumentPanel() {
         <Field label="ชื่องาน">
           <input type="text" value={d.name} onChange={(e) => ed.updateDocumentSettings({ name: e.target.value || 'งานออกแบบ' })} />
         </Field>
-        <div className="muted">
-          ขนาด {formatLength(d.size.widthMm, 'cm')} × {formatLength(d.size.heightMm, 'cm')} · {d.size.dpi} DPI
+        <div className="doc-size-chip">
+          <b>
+            {formatLength(d.size.widthMm, 'cm')} × {formatLength(d.size.heightMm, 'cm')}
+          </b>
+          <span>{d.size.dpi} DPI</span>
         </div>
-        <div className="grid2">
-          <Field label="ระยะตัดตก (มม.)" inline>
-            <NumberInput value={d.bleedMm} min={0} max={100} onChange={(b) => ed.updateDocumentSettings({ bleedMm: b })} />
+        <div className="grid3">
+          <Field label="ตัดตก" inline>
+            <NumberInput value={d.bleedMm} min={0} max={100} suffix="มม." onChange={(b) => ed.updateDocumentSettings({ bleedMm: b })} />
           </Field>
-          <Field label="Safe Zone (มม.)" inline>
-            <NumberInput value={d.safeMm} min={0} max={500} onChange={(s) => ed.updateDocumentSettings({ safeMm: s })} />
+          <Field label="Safe Zone" inline>
+            <NumberInput value={d.safeMm} min={0} max={500} suffix="มม." onChange={(s) => ed.updateDocumentSettings({ safeMm: s })} />
           </Field>
-          <Field label="DPI ออกแบบ" inline>
+          <Field label="DPI" inline>
             <NumberInput value={d.size.dpi} min={72} max={1200} digits={0} onChange={(dpi) => ed.updateDocumentSettings({ size: { ...d.size, dpi } })} />
           </Field>
         </div>
@@ -879,9 +931,6 @@ export function ViewToggles() {
       <label className="check">
         <input type="checkbox" checked={ed.showGrid} onChange={(e) => ed.setView({ showGrid: e.target.checked })} /> กริด
       </label>
-      {ed.showGrid && (
-        <NumberInput value={ed.gridMm} min={1} max={1000} suffix="มม." onChange={(g) => ed.setView({ gridMm: g })} />
-      )}
       <label className="check">
         <input type="checkbox" checked={ed.snapEnabled} onChange={(e) => ed.setView({ snapEnabled: e.target.checked })} /> Snap
       </label>
@@ -894,6 +943,11 @@ export function ViewToggles() {
       <label className="check">
         <input type="checkbox" checked={ed.showGuides} onChange={(e) => ed.setView({ showGuides: e.target.checked })} /> เส้นไกด์
       </label>
+      {ed.showGrid && (
+        <div className="toggles-wide">
+          <NumberInput value={ed.gridMm} min={1} max={1000} suffix="มม." title="ระยะกริด" onChange={(g) => ed.setView({ gridMm: g })} />
+        </div>
+      )}
       {ed.doc.guides.length > 0 && (
         <button className="btn small" onClick={() => ed.clearGuides()}>
           ลบเส้นไกด์ทั้งหมด

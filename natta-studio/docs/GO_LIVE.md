@@ -24,7 +24,8 @@
 | `ADMIN_PASSWORD` | ✅ | รหัสผ่านผู้ดูแล `admin` — ยาวอย่างน้อย 10 ตัว ผสมตัวเลข |
 | `CORS_ORIGINS` | ✅ | ลิงก์หน้าเว็บ เช่น `https://natta-studio-web.onrender.com` (ดูลิงก์จริงที่หน้า `natta-studio-web`) |
 | `JWT_SECRET` | อัตโนมัติ | Render สุ่มให้ ห้ามเผยแพร่ |
-| `OPENAI_API_KEY` | ไม่บังคับ | ต้องการ AI จัดเลย์เอาต์/สร้างภาพแบบอัตโนมัติ — ต้องเป็น Key จาก platform.openai.com ที่เติมเครดิตแล้ว (ChatGPT Plus ใช้แทนไม่ได้) |
+| `SETTINGS_SECRET` | ไม่บังคับ | กุญแจเข้ารหัส API Key ที่ผู้ดูแลใส่ในโปรแกรม (ไม่ตั้ง = ใช้ JWT_SECRET) — ห้ามเปลี่ยนภายหลัง ไม่งั้นต้องใส่ Key ใหม่ |
+| `OPENAI_API_KEY` | ไม่บังคับ (ใส่ในโปรแกรมแทนได้: ตั้งค่า AI) | ต้องการ AI จัดเลย์เอาต์/สร้างภาพแบบอัตโนมัติ — ต้องเป็น Key จาก platform.openai.com ที่เติมเครดิตแล้ว (ChatGPT Plus ใช้แทนไม่ได้) |
 | `ANTHROPIC_API_KEY` | ไม่บังคับ | ใช้ Claude จัดเลย์เอาต์แทน (ตั้ง `LAYOUT_PROVIDER=claude`) |
 | `AI_DAILY_LIMIT_USD` / `AI_MONTHLY_LIMIT_USD` / `AI_PER_USER_DAILY_LIMIT_USD` | มีค่าเริ่มต้น | งบ AI ต่อวัน/เดือน/คน (20 / 300 / 5 USD) — ปรับตามงบร้าน เกินงบระบบหยุดเรียก AI เอง |
 | `DISABLED_MODULES` | ไม่บังคับ | ปิดเมนูที่ยังไม่อยากให้พนักงานใช้ เช่น `photo-ai,outfit` |

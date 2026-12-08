@@ -38,6 +38,9 @@ export async function runModule(m: StudioModule) {
         if (!s.tabs.length) cmd.quickNew();
         useApp.getState().setRightPanel('library');
         break;
+      case 'photoLab':
+        s.setPhotoLab(true);
+        break;
       case 'aiPanel':
         if (!s.tabs.length) cmd.quickNew();
         useApp.getState().setRightPanel('ai');

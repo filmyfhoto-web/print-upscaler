@@ -16,10 +16,6 @@ async function main() {
     console.warn(`[natta] ตั้งรหัสผ่านของ "${cfg.adminUsername.toLowerCase()}" ใหม่จาก ADMIN_PASSWORD แล้ว — เข้าสู่ระบบได้แล้วให้ลบ ADMIN_RESET_PASSWORD ออกจาก Environment`);
   }
 
-  const ai = createDesignAi(cfg);
-  const images = createImageProvider(cfg);
-  console.log(`[natta] AI จัดเลย์เอาต์: ${ai ? `${ai.provider} (${ai.model})` : 'ยังไม่ตั้งค่า (OPENAI_API_KEY หรือ ANTHROPIC_API_KEY)'}`);
-  console.log(`[natta] Image provider: ${images ? `${images.name} (${images.model})` : 'ปิดใช้งาน'}`);
   // โมเดลตัดฉาก (รันในเครื่อง) — เตรียมไว้เบื้องหลัง ไม่ให้การเปิดเซิร์ฟเวอร์ต้องรอ
   ensureMattingModel()
     .then((p) => console.log(`[natta] ตัดฉากด้วย AI (MODNet ในเครื่อง): พร้อม — ${p}`))
@@ -31,7 +27,11 @@ async function main() {
     .then(() => console.log('[natta] อ่านข้อความในภาพ (Tesseract ไทย/อังกฤษ ในเครื่อง): พร้อม'))
     .catch((e) => console.warn(`[natta] อ่านข้อความในภาพ: ยังไม่พร้อม (${e instanceof Error ? e.message : e}) — จะลองใหม่เมื่อมีการใช้งาน`));
 
-  const { app } = createApp({ cfg, db, ai, images });
+  const { app, ctx } = createApp({ cfg, db, ai: createDesignAi(cfg), images: createImageProvider(cfg) });
+  // API Key ที่ผู้ดูแลตั้งในแอป (เข้ารหัสในฐานข้อมูล) มาก่อนค่าใน Environment
+  await ctx.reloadAi().catch((e) => console.warn(`[natta] โหลดค่าตั้ง AI จากฐานข้อมูลไม่สำเร็จ: ${e instanceof Error ? e.message : e}`));
+  console.log(`[natta] AI จัดเลย์เอาต์: ${ctx.ai ? `${ctx.ai.provider} (${ctx.ai.model})` : 'ยังไม่ตั้งค่า (ใส่ Key ในแอป: ผู้ดูแล → ตั้งค่า AI หรือ OPENAI_API_KEY/ANTHROPIC_API_KEY)'}`);
+  console.log(`[natta] Image provider: ${ctx.images ? `${ctx.images.name} (${ctx.images.model})` : 'ปิดใช้งาน'}`);
   const server = app.listen(cfg.port, () => console.log(`[natta] API พร้อมใช้งานที่ http://localhost:${cfg.port}/api`));
   // ขยายภาพด้วย AI บนเซิร์ฟเวอร์ CPU น้อยอาจใช้หลายนาที
   server.requestTimeout = 30 * 60_000;

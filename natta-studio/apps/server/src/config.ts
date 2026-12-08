@@ -16,6 +16,8 @@ export interface Config {
   dbSchema: string;
   dbSsl: boolean;
   jwtSecret: string;
+  /** กุญแจเข้ารหัส API Key ที่ผู้ดูแลใส่ในแอป (ว่าง = ใช้ JWT_SECRET) */
+  settingsSecret: string;
   jwtExpires: string;
   corsOrigins: string[];
   adminUsername: string;
@@ -61,6 +63,7 @@ export function loadConfig(env = process.env): Config {
     dbSchema: env.DB_SCHEMA ?? 'natta_studio',
     dbSsl: env.DB_SSL === 'true' || /render\.com|sslmode=require/.test(env.DATABASE_URL ?? ''),
     jwtSecret: jwtSecret || 'dev-only-secret-change-me-dev-only-secret',
+    settingsSecret: env.SETTINGS_SECRET ?? '',
     jwtExpires: env.JWT_EXPIRES ?? '12h',
     corsOrigins: (env.CORS_ORIGINS ?? '').split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean),
     adminUsername: env.ADMIN_USERNAME ?? '',

@@ -9,7 +9,7 @@ import { renderPreview } from '../editor/export';
 import { loadDocumentFonts } from '../lib/project';
 import { Field, NumberInput, Section } from './ui';
 import { PromptPicker } from './PromptPicker';
-import { walkLayers, formatLength } from '@natta/shared';
+import { walkLayers, formatLength, mergeRequiredText } from '@natta/shared';
 
 interface Picked {
   id: string;
@@ -39,6 +39,7 @@ export function AiPanel() {
   const [results, setResults] = useState<Array<AiDesignVariant & { preview?: string }>>([]);
   const [editText, setEditText] = useState('');
   const [bgPrompt, setBgPrompt] = useState('');
+  const [bgKey, setBgKey] = useState(0);
 
   const refresh = () =>
     api
@@ -56,6 +57,21 @@ export function AiPanel() {
   useEffect(() => {
     if (ed) setRequired(ed.doc.requiredTexts.join('\n'));
   }, [ed]);
+
+  // พร้อมท์ที่ส่งมาจากหน้าคลังพร้อมท์ (หน้าแรก)
+  const seed = useApp((s) => s.aiSeed);
+  useEffect(() => {
+    if (!seed) return;
+    if (seed.target === 'layout') {
+      setPrompt(seed.text);
+      if (seed.required.length) setRequired((r) => mergeRequiredText(r, seed.required));
+    } else if (seed.target === 'edit') setEditText(seed.text);
+    else {
+      setBgPrompt(seed.text);
+      setBgKey((k) => k + 1);
+    }
+    useApp.getState().seedAi(null);
+  }, [seed]);
 
   if (!user)
     return (
@@ -175,11 +191,18 @@ export function AiPanel() {
         {status && (
           <>
             <div className="status-line">
-              <span className={`dot ${layout?.configured ? 'ok' : 'bad'}`} /> ออกแบบเลย์เอาต์: {layout?.configured ? `${layout.provider === 'openai' ? 'GPT' : 'Claude'} · ${layout.model}` : 'ยังไม่ได้ตั้งค่า OPENAI_API_KEY หรือ ANTHROPIC_API_KEY ที่เซิร์ฟเวอร์'}
+              <span className={`dot ${layout?.configured ? 'ok' : 'bad'}`} /> ออกแบบเลย์เอาต์: {layout?.configured ? `${layout.provider === 'openai' ? 'GPT' : 'Claude'} · ${layout.model}` : 'ยังไม่เชื่อมต่อ'}
             </div>
             <div className="status-line">
-              <span className={`dot ${status.imageProvider.configured ? 'ok' : 'bad'}`} /> สร้างภาพ: {status.imageProvider.configured ? `${status.imageProvider.name} (${status.imageProvider.model})` : 'ยังไม่ได้ตั้งค่า Image Provider'}
+              <span className={`dot ${status.imageProvider.configured ? 'ok' : 'bad'}`} /> สร้างภาพ: {status.imageProvider.configured ? `${status.imageProvider.name} (${status.imageProvider.model})` : 'ยังไม่เชื่อมต่อ'}
             </div>
+            {(!layout?.configured || !status.imageProvider.configured) && (
+              useApp.getState().user?.role === 'admin' ? (
+                <button className="btn tiny" onClick={() => useApp.getState().openDialog('aiSettings')}>⚙ ใส่ API Key / ทดสอบการเชื่อมต่อ</button>
+              ) : (
+                <div className="muted small">ให้ผู้ดูแลระบบใส่ API Key ที่ "ตั้งค่า AI"</div>
+              )
+            )}
             {u && (
               <div className="usage">
                 <div>
@@ -205,7 +228,7 @@ export function AiPanel() {
           </div>
         )}
         <Field label="คำอธิบายงาน (ภาษาไทย)">
-          <PromptPicker target="layout" value={prompt} onPick={setPrompt} />
+          <PromptPicker target="layout" value={prompt} onUse={(p) => { setPrompt(p.text); if (p.required.length) setRequired((r) => mergeRequiredText(r, p.required)); }} />
           <textarea rows={4} value={prompt} lang="th" onChange={(e) => setPrompt(e.target.value)} placeholder="เช่น ป้ายแสดงความยินดีกับนักเรียนที่สอบติดมหาวิทยาลัย โทนน้ำเงินทอง ดูภูมิฐาน มีรูปนักเรียน 3 คน" />
         </Field>
         <Field label="ข้อความที่ต้องมีบนป้าย (บรรทัดละข้อความ — AI ห้ามเปลี่ยนตัวอักษร)">
@@ -273,15 +296,15 @@ export function AiPanel() {
 
       <Section title="ให้ AI ปรับเลเยอร์ที่เลือก">
         <p className="muted small">เลือก {sel} เลเยอร์ · AI แก้ได้เฉพาะเลเยอร์ที่เลือก และไม่เปลี่ยนข้อความบังคับของลูกค้า</p>
-        <PromptPicker target="edit" value={editText} onPick={setEditText} />
+        <PromptPicker target="edit" value={editText} onUse={(p) => setEditText(p.text)} />
         <textarea rows={2} value={editText} lang="th" onChange={(e) => setEditText(e.target.value)} placeholder="เช่น ทำหัวข้อให้ใหญ่ขึ้นและเป็นสีทอง เพิ่มเส้นขอบขาว" />
         <button className="btn" disabled={!sel || !editText.trim() || !layout?.configured} onClick={() => void editSelected()}>
           ปรับด้วย AI
         </button>
       </Section>
 
-      <Section title="สร้างพื้นหลังด้วย AI" defaultOpen={false}>
-        <PromptPicker target="background" value={bgPrompt} onPick={setBgPrompt} />
+      <Section key={bgKey} title="สร้างพื้นหลังด้วย AI" defaultOpen={bgKey > 0}>
+        <PromptPicker target="background" value={bgPrompt} onUse={(p) => setBgPrompt(p.text)} />
         <textarea rows={2} value={bgPrompt} lang="th" onChange={(e) => setBgPrompt(e.target.value)} placeholder="เช่น ลายผ้าไหมไทยสีทองบนพื้นน้ำเงินเข้ม นุ่มนวล" />
         <button className="btn" disabled={!bgPrompt.trim() || !status?.imageProvider.configured || !ed} onClick={() => void makeBackground()}>
           สร้างพื้นหลัง (ไม่มีตัวอักษร)

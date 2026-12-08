@@ -1,14 +1,20 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Fill, Gradient } from '@natta/shared';
 
 export function Modal(props: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; width?: number }) {
+  const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && props.onClose();
+    // Esc ปิดเฉพาะหน้าต่างบนสุด (กรณีเปิดหน้าต่างซ้อน เช่น คลังพร้อมท์ในหน้าออกแบบป้าย)
+    const k = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const all = document.querySelectorAll('.modal-backdrop');
+      if (all[all.length - 1] === ref.current) props.onClose();
+    };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [props]);
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
+    <div ref={ref} className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
       <div className="modal" style={{ width: props.width ?? 560 }} role="dialog" aria-label={props.title}>
         <div className="modal-head">
           <h2>{props.title}</h2>
@@ -158,8 +164,22 @@ export function FillEditor(props: { value: Fill | null; onChange: (v: Fill | nul
   );
 }
 
+/** หัวข้อที่ผู้ใช้พับ/กางไว้ — จำไว้ในเครื่อง เปิดครั้งต่อไปเป็นแบบเดิม */
+const SECTION_KEY = 'natta.sections';
+function sectionMemory(): Record<string, boolean> {
+  try {
+    return JSON.parse(localStorage.getItem(SECTION_KEY) ?? '{}') as Record<string, boolean>;
+  } catch {
+    return {};
+  }
+}
+
 export function Section(props: { title: string; children: ReactNode; right?: ReactNode; defaultOpen?: boolean }) {
-  const [open, setOpen] = useState(props.defaultOpen ?? true);
+  const [open, setOpenState] = useState(() => sectionMemory()[props.title] ?? props.defaultOpen ?? true);
+  const setOpen = (v: boolean) => {
+    setOpenState(v);
+    localStorage.setItem(SECTION_KEY, JSON.stringify({ ...sectionMemory(), [props.title]: v }));
+  };
   return (
     <section className="panel-section">
       <header onClick={() => setOpen(!open)}>

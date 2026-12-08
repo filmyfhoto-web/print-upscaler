@@ -7,6 +7,10 @@ import {
   applyAiEdits,
   documentToAiSummary,
   DesignDocumentSchema,
+  SIGN_REMOVE_TEXT_PROMPT,
+  centerCropBox,
+  signCanvasBand,
+  layerEditPrompt,
   type AiAssetInfo,
 } from '@natta/shared';
 import {
@@ -213,6 +217,109 @@ export function aiRoutes(ctx: AppContext): Router {
       }
       await ctx.budget.record({ userId, provider: ctx.images.name, operation: 'background', model: ctx.images.model, images: 1, costUsd: ctx.budget.imageCost(1), ok: true });
       const asset = await storeAsset(ctx, { data: png, kind: 'generated', name: `พื้นหลัง AI: ${body.prompt.slice(0, 60)}`, ownerId: userId });
+      res.status(201).json({ asset });
+    }),
+  );
+
+  // ---------- ออกแบบป้ายเป็นภาพสมจริงด้วย AI (ในโปรแกรม ไม่ต้องคัดลอกไป ChatGPT) ----------
+  const imageCall = async (userId: number, operation: string, images: number, fn: () => Promise<Buffer>): Promise<Buffer> => {
+    if (!ctx.images) throw new HttpError(503, 'ยังไม่ได้ตั้งค่า Image Provider (OPENAI_API_KEY หรือ GEMINI_API_KEY) ที่ Backend — ใช้ปุ่ม "คัดลอก/เปิด ChatGPT" แทนได้ฟรี');
+    await ctx.budget.assertWithin(userId, ctx.budget.imageCost(images));
+    try {
+      const out = await fn();
+      await ctx.budget.record({ userId, provider: ctx.images.name, operation, model: ctx.images.model, images, costUsd: ctx.budget.imageCost(images), ok: true });
+      return out;
+    } catch (e) {
+      await ctx.budget.record({ userId, provider: ctx.images.name, operation, model: ctx.images.model, costUsd: 0, ok: false, detail: (e as Error).message });
+      throw e instanceof HttpError ? e : new HttpError(502, `AI สร้างภาพไม่สำเร็จ: ${(e as Error).message}`);
+    }
+  };
+  /** ให้ผลลัพธ์ขนาดเท่าภาพต้นทาง (ครอปกลางเล็กน้อยถ้าสัดส่วนต่าง) — ตำแหน่งตัวอักษรจึงตรงกันเมื่อเทียบสองภาพ */
+  /**
+   * แก้ภาพด้วย AI โดยผลลัพธ์ขนาด/ตำแหน่งตรงกับภาพเดิมเสมอ (ใช้เทียบตำแหน่งตัวอักษร และแทนเลเยอร์เดิมได้พอดี)
+   * ภาพยาว/สูงกว่าสัดส่วนที่ AI ทำได้ → ต่อขอบภาพ (คัดลอกขอบ) ให้เท่าสัดส่วนนั้นก่อนส่ง แล้วตัดกลับเฉพาะส่วนเดิม
+   * แทนการปล่อยให้ AI ยืดหรือครอปภาพเอง
+   */
+  const editSameFrame = async (userId: number, operation: string, src: Buffer, prompt: string): Promise<Buffer> => {
+    const meta = await sharp(src).metadata();
+    const W = meta.width ?? 1;
+    const H = meta.height ?? 1;
+    const ca = ctx.images?.canvasAspect(W, H) ?? W / H;
+    let pad = { top: 0, bottom: 0, left: 0, right: 0 };
+    if (Math.abs(Math.log(W / H / ca)) >= Math.log(1.12)) {
+      if (W / H > ca) {
+        const extra = Math.round(W / ca) - H;
+        pad = { top: Math.floor(extra / 2), bottom: Math.ceil(extra / 2), left: 0, right: 0 };
+      } else {
+        const extra = Math.round(H * ca) - W;
+        pad = { top: 0, bottom: 0, left: Math.floor(extra / 2), right: Math.ceil(extra / 2) };
+      }
+    }
+    const PW = W + pad.left + pad.right;
+    const PH = H + pad.top + pad.bottom;
+    const input = await sharp(src).extend({ ...pad, extendWith: 'copy' }).png().toBuffer();
+    const out = await imageCall(userId, operation, 1, () => ctx.images!.edit({ image: input, prompt, width: PW, height: PH }));
+    return sharp(await sharp(out).resize(PW, PH, { fit: 'fill' }).png().toBuffer()).extract({ left: pad.left, top: pad.top, width: W, height: H }).png().toBuffer();
+  };
+
+  r.post(
+    '/ai/sign-design',
+    ctx.auth,
+    ah(async (req: AuthedRequest, res) => {
+      const body = z
+        .object({
+          prompt: z.string().min(20).max(8000),
+          widthMm: z.number().positive(),
+          heightMm: z.number().positive(),
+          referenceAssetIds: z.array(z.string()).max(8).default([]),
+          /** ส่งรูปอ้างอิงให้ AI (ผู้ใช้ติ๊กเอง ค่าเริ่มต้นไม่ส่ง) */
+          sendReferences: z.boolean().default(false),
+        })
+        .parse(req.body);
+      const userId = req.user!.id;
+      const refs: Buffer[] = [];
+      if (body.sendReferences) {
+        for (const id of body.referenceAssetIds) {
+          const a = await loadAssetData(ctx, id);
+          if (!a.mime.startsWith('image/') || a.mime === 'image/svg+xml') continue;
+          refs.push(await sharp(a.data).rotate().resize(1536, 1536, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#FFFFFF' }).png().toBuffer());
+        }
+      }
+      // ภาพ AI มีแค่สัดส่วนมาตรฐาน → สั่งวางงานในแถบกลางที่สัดส่วนเท่าป้าย แล้วครอปแถบนั้น (ตัวอักษรไม่หลุดขอบ)
+      const target = body.widthMm / body.heightMm;
+      const band = signCanvasBand(ctx.images?.canvasAspect(body.widthMm, body.heightMm) ?? target, target);
+      const prompt = band.instruction ? `${body.prompt}\n\n${band.instruction}` : body.prompt;
+      const out = await imageCall(userId, 'sign-design', 1, () => ctx.images!.compose({ prompt, images: refs, width: body.widthMm, height: body.heightMm }));
+      const meta = await sharp(out).metadata();
+      const png = await sharp(out).extract(centerCropBox(meta.width ?? 1, meta.height ?? 1, target)).png().toBuffer();
+      const asset = await storeAsset(ctx, { data: png, kind: 'generated', name: 'แบบป้าย AI', ownerId: userId });
+      res.status(201).json({ asset, referencesSent: refs.length });
+    }),
+  );
+
+  r.post(
+    '/ai/remove-text',
+    ctx.auth,
+    ah(async (req: AuthedRequest, res) => {
+      const body = z.object({ assetId: z.string() }).parse(req.body);
+      const userId = req.user!.id;
+      const src = await loadAssetData(ctx, body.assetId);
+      const out = await editSameFrame(userId, 'remove-text', src.data, SIGN_REMOVE_TEXT_PROMPT);
+      const asset = await storeAsset(ctx, { data: out, kind: 'generated', name: 'ฉากหลัง AI (ลบตัวอักษร)', ownerId: userId });
+      res.status(201).json({ asset });
+    }),
+  );
+
+  r.post(
+    '/ai/layer-edit',
+    ctx.auth,
+    ah(async (req: AuthedRequest, res) => {
+      const body = z.object({ assetId: z.string(), prompt: z.string().min(2).max(1500), preserveOriginal: z.boolean().default(false), kind: z.enum(['background', 'element']).default('background') }).parse(req.body);
+      if (body.preserveOriginal) throw new HttpError(409, 'ภาพนี้ตั้งเป็น "รักษาภาพบุคคลต้นฉบับ" จึงไม่อนุญาตให้ AI วาดใหม่ (กฎของร้าน: ไม่สร้างใบหน้าคนจริงใหม่)');
+      const userId = req.user!.id;
+      const src = await loadAssetData(ctx, body.assetId);
+      const out = await editSameFrame(userId, 'layer-edit', src.data, layerEditPrompt(body.prompt, body.kind));
+      const asset = await storeAsset(ctx, { data: out, kind: 'generated', name: `AI ปรับ: ${body.prompt.slice(0, 50)}`, ownerId: userId });
       res.status(201).json({ asset });
     }),
   );

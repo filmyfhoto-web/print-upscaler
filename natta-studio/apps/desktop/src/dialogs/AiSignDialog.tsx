@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
   AI_SIGN_COLOR_PRESETS,
-  AI_SIGN_EXAMPLES,
   AI_SIGN_MAX_COLORS,
   AI_SIGN_PROMPT_MAX,
   AI_SIGN_REQUIRED_MAX_LINES,
@@ -13,14 +12,18 @@ import {
   parseGptLayoutReply,
   parseRequiredLines,
   signDpiFor,
+  mergeRequiredText,
+  PROMPT_PRESETS,
   type AiSignStyle,
 } from '@natta/shared';
+import { PromptLibraryModal } from '../components/PromptLibrary';
 import { Modal } from '../components/ui';
 import { useApp, reportError } from '../store/app';
 import { api, type AiStatus, type AiDesignVariant } from '../lib/api';
 import { pickFile } from '../lib/platform';
 import { renderPreview } from '../editor/export';
 import { loadDocumentFonts } from '../lib/project';
+import { SignRefStudio } from './SignRefStudio';
 
 /** ภาพตัวอย่างแนวป้าย (วาดด้วย SVG จากชุดสี — ไม่ใช่ภาพงานของผู้อื่น) */
 function StyleThumb({ s }: { s: AiSignStyle }) {
@@ -57,20 +60,26 @@ function StyleThumb({ s }: { s: AiSignStyle }) {
   );
 }
 
+const FEATURED = PROMPT_PRESETS.filter((p) => p.target === 'layout' && p.featured);
+
 const STATUS_HINT = 'ระบบ AI ทำงานผ่านเซิร์ฟเวอร์ของร้าน (API Key เก็บที่เซิร์ฟเวอร์เท่านั้น)';
 
 export function AiSignDialog() {
   const close = useApp((s) => s.closeDialog);
   const user = useApp((s) => s.user);
-  const [text, setText] = useState('');
+  // เปิดมาจากคลังพร้อมท์ (หน้าแรก) → เติมคำบรรยายและข้อความลูกค้าให้
+  const seed = useApp((s) => s.dialogProps) as { text?: unknown; required?: unknown };
+  const seedRequired = Array.isArray(seed.required) ? seed.required.filter((x): x is string => typeof x === 'string') : [];
+  const [text, setText] = useState(typeof seed.text === 'string' ? seed.text : '');
+  const [libOpen, setLibOpen] = useState(false);
   const [sizeId, setSizeId] = useState('vinyl');
   const [w, setW] = useState(240);
   const [h, setH] = useState(120);
   const [styleId, setStyleId] = useState('auto');
   const [showAllStyles, setShowAllStyles] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(seedRequired.length > 0);
   const [colors, setColors] = useState<string[]>([]);
-  const [required, setRequired] = useState('');
+  const [required, setRequired] = useState(seedRequired.join('\n'));
   const [variants, setVariants] = useState(2);
   const [logos, setLogos] = useState<Array<{ id: string; name: string; thumb: string; width: number; height: number }>>([]);
   const [genBg, setGenBg] = useState(false);
@@ -82,6 +91,8 @@ export function AiSignDialog() {
   const [gptOpen, setGptOpen] = useState(false);
   const [gptReply, setGptReply] = useState('');
   const [gptPrompt, setGptPrompt] = useState<string | null>(null);
+  // หน้าหลัก = ออกแบบจากภาพอ้างอิงผ่าน ChatGPT (ไม่ใช้เครดิต) · โหมดเดิม (AI จัดเลย์เอาต์ผ่านเซิร์ฟเวอร์) ยังใช้ได้ในแท็บที่สอง
+  const [mode, setMode] = useState<'ref' | 'layout'>('ref');
 
   useEffect(() => {
     if (!user) return;
@@ -222,7 +233,25 @@ export function AiSignDialog() {
 
   const chosen = results[pick];
   return (
-    <Modal title="ออกแบบป้ายด้วย AI" onClose={close} width={1200}>
+    <>
+    <Modal title="ออกแบบป้ายด้วย AI" onClose={close} width={mode === 'ref' ? 1440 : 1200}>
+      <div className="aisign-modes" role="tablist">
+        <button role="tab" aria-selected={mode === 'ref'} className={mode === 'ref' ? 'on' : ''} onClick={() => setMode('ref')}>
+          <b>ออกแบบจากภาพอ้างอิง · ChatGPT</b>
+          <small>แนะนำ · ได้ภาพสมจริงตามรูปตัวอย่าง · ไม่ใช้เครดิตของระบบ</small>
+        </button>
+        <button role="tab" aria-selected={mode === 'layout'} className={mode === 'layout' ? 'on' : ''} onClick={() => setMode('layout')}>
+          <b>จัดเลย์เอาต์อัตโนมัติ (ระบบเดิม)</b>
+          <small>AI วางตัวอักษรและรูปทรงเป็นเลเยอร์ · ใช้เครดิต AI ของร้านทุกครั้งที่กด</small>
+        </button>
+      </div>
+      {mode === 'ref' ? (
+        <SignRefStudio seedText={typeof seed.text === 'string' ? seed.text : undefined} onDone={close} />
+      ) : (
+      <>
+      <p className="aisign-honest">
+        ⚠ โหมดนี้ AI <b>ไม่ได้สร้างภาพ</b> — จัดวางตัวอักษร รูปทรง และโลโก้เป็นเลเยอร์แก้ไขได้เท่านั้น จึงดูเรียบ/ไม่สมจริงเท่าภาพจาก ChatGPT และใช้เครดิตทุกครั้งที่กด ถ้าต้องการงานหน้าตาแบบรูปตัวอย่าง ใช้แท็บ "ออกแบบจากภาพอ้างอิง"
+      </p>
       <div className="aisign">
         <div className="aisign-form">
           <p className="aisign-lead">บอกว่าอยากได้ป้ายแบบไหน ได้แบบป้ายขนาดเท่าป้ายจริง ตัวหนังสือเป็นตัวอักษรจริงแก้ได้ทุกตัว แล้วส่งออก PDF / SVG / PNG ไปพิมพ์ได้เลย</p>
@@ -242,11 +271,14 @@ export function AiSignDialog() {
             />
             <div className="aisign-examples">
               <span className="muted small">ตัวอย่าง</span>
-              {AI_SIGN_EXAMPLES.map((x) => (
-                <button key={x.id} className="chip" onClick={() => setText(x.text)}>
+              {FEATURED.map((x) => (
+                <button key={x.id} className="chip" onClick={() => setText(x.text)} title={x.text}>
                   {x.label}
                 </button>
               ))}
+              <button className="chip lib" onClick={() => setLibOpen(true)}>
+                📚 ดูทั้งหมด {PROMPT_PRESETS.filter((p) => p.target === 'layout').length} แบบ
+              </button>
               <span className="counter">
                 {text.length.toLocaleString()}/{AI_SIGN_PROMPT_MAX.toLocaleString()}
               </span>
@@ -425,8 +457,8 @@ export function AiSignDialog() {
                 <span className="muted small">
                   {!layoutReady ? '⚠ ยังไม่ได้ตั้งค่า AI ออกแบบที่เซิร์ฟเวอร์ — ใช้ "ChatGPT ช่วยออกแบบ" ด้านล่างแทนได้' : text.trim().length < 3 ? 'พิมพ์รายละเอียดป้ายในข้อ 1 ก่อน' : `ใช้งบ AI ของร้าน (มีเพดานรายวัน/รายเดือน) · ไม่ส่งข้อมูลลูกค้า`}
                 </span>
-                <button className="btn primary big" disabled={!canGo} onClick={() => void generate()}>
-                  ✨ ออกแบบป้าย {variants} แบบ
+                <button className="btn primary big" disabled={!canGo} onClick={() => void generate()} title="ใช้เครดิต AI ของร้าน">
+                  ✨ ออกแบบป้าย {variants} แบบ (ใช้เครดิต)
                 </button>
               </>
             )}
@@ -506,6 +538,23 @@ export function AiSignDialog() {
           )}
         </div>
       </div>
+      </>
+      )}
     </Modal>
+    {libOpen && (
+      <PromptLibraryModal
+        target="layout"
+        currentText={text}
+        onClose={() => setLibOpen(false)}
+        onUse={(p) => {
+          setText(p.text.slice(0, AI_SIGN_PROMPT_MAX));
+          if (p.required.length) {
+            setRequired((r) => mergeRequiredText(r, p.required));
+            setMoreOpen(true);
+          }
+        }}
+      />
+    )}
+    </>
   );
 }

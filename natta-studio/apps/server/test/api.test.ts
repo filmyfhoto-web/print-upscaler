@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import sharp from 'sharp';
 import fs from 'node:fs';
@@ -13,6 +13,7 @@ import { ensureAdmin, resetAdminPassword } from '../src/auth';
 import { mattingModelPath, setModelDir } from '@natta/engine';
 import type { DesignAi, LayoutRequest } from '../src/ai/claude';
 import type { ImageProvider } from '../src/ai/image-provider';
+import { decryptSecret, loadAiOverrides } from '../src/ai/settings';
 
 /**
  * Integration tests: ใช้ PostgreSQL จริง (TEST_DATABASE_URL)
@@ -67,9 +68,22 @@ class TestImageProvider implements ImageProvider {
     this.prompts.push(prompt);
     return sharp({ create: { width: 1536, height: 1024, channels: 3, background: '#224488' } }).png().toBuffer();
   }
-  async edit({ image }: { image: Buffer }) {
+  editPrompts: string[] = [];
+  editSizes: Array<[number, number]> = [];
+  composed: Array<{ prompt: string; images: number }> = [];
+  canvasAspect() {
+    return 1.5;
+  }
+  async edit({ image, prompt }: { image: Buffer; prompt: string }) {
+    this.editPrompts.push(prompt);
     const m = await sharp(image).metadata();
-    return sharp({ create: { width: m.width!, height: m.height!, channels: 4, background: '#00ff00' } }).png().toBuffer();
+    this.editSizes.push([m.width!, m.height!]);
+    // เหมือนผู้ให้บริการจริง: ตอบกลับเป็นภาพสัดส่วน 3:2 เสมอ
+    return sharp({ create: { width: 1536, height: 1024, channels: 4, background: '#00ff00' } }).png().toBuffer();
+  }
+  async compose({ prompt, images }: { prompt: string; images: Buffer[] }) {
+    this.composed.push({ prompt, images: images.length });
+    return sharp({ create: { width: 1536, height: 1024, channels: 3, background: '#AA2211' } }).png().toBuffer();
   }
 }
 
@@ -324,6 +338,116 @@ describe('AI design pipeline', () => {
     const at = (x: number, y: number) => [...data.subarray((y * info.width + x) * info.channels, (y * info.width + x) * info.channels + 3)];
     expect(at(100, 400)).toEqual([0, 255, 0]); // พื้นที่ที่ระบาย → ผล AI
     expect(at(1100, 400)).toEqual([0x33, 0x66, 0xcc]); // นอกพื้นที่ → พิกเซลต้นฉบับ
+  });
+});
+
+describe('AI sign image design (in-app)', () => {
+  beforeEach(async () => {
+    // การทดสอบก่อนหน้าใช้งบรายวันต่อคนจนเต็ม (429 = ระบบจำกัดค่าใช้จ่ายทำงาน) — เริ่มนับใหม่สำหรับชุดนี้
+    await db.query(`DELETE FROM ${SCHEMA}.ai_usage`);
+  });
+  it('generates a realistic sign image; references are sent only when the user opts in', async () => {
+    const before = images.composed.length;
+    const a = await request(app).post('/api/ai/sign-design').set('Authorization', `Bearer ${empToken}`).send({ prompt: 'Create ONE finished, print-ready design for a vinyl banner, aspect ratio exactly 5:1', widthMm: 2000, heightMm: 400, referenceAssetIds: [photoId] });
+    expect(a.status).toBe(201);
+    expect(a.body.referencesSent).toBe(0);
+    expect(images.composed[before]!.images).toBe(0);
+    const b = await request(app).post('/api/ai/sign-design').set('Authorization', `Bearer ${empToken}`).send({ prompt: 'Create ONE finished, print-ready design for a vinyl banner, aspect ratio exactly 5:1', widthMm: 2000, heightMm: 400, referenceAssetIds: [photoId], sendReferences: true });
+    expect(b.status).toBe(201);
+    expect(b.body.referencesSent).toBe(1);
+    expect(b.body.asset.kind).toBe('generated');
+    // ป้าย 5:1 แต่ AI ทำได้ 3:2 → สั่งวางงานในแถบกลาง แล้วครอปแถบนั้นให้สัดส่วนเท่าป้าย
+    expect(images.composed.at(-1)!.prompt).toContain('horizontal band');
+    expect([b.body.asset.width, b.body.asset.height]).toEqual([1536, 307]);
+    // ป้ายยาว → ลบตัวอักษรโดยต่อขอบให้เป็น 3:2 ก่อนส่ง แล้วตัดกลับขนาดเดิม
+    const wide = await request(app).post('/api/ai/remove-text').set('Authorization', `Bearer ${empToken}`).send({ assetId: b.body.asset.id });
+    expect(wide.status).toBe(201);
+    expect([wide.body.asset.width, wide.body.asset.height]).toEqual([1536, 307]);
+    expect(images.editSizes.at(-1)).toEqual([1536, 1024]);
+    // ลบตัวอักษร → ขนาดเท่าภาพต้นแบบเสมอ (เทียบตำแหน่งตัวอักษรได้)
+    const c = await request(app).post('/api/ai/remove-text').set('Authorization', `Bearer ${empToken}`).send({ assetId: photoId });
+    expect(c.status).toBe(201);
+    expect([c.body.asset.width, c.body.asset.height]).toEqual([1200, 800]);
+    expect(images.editPrompts.at(-1)).toContain('remove ALL text');
+    const usage = await db.query(`SELECT operation, ok FROM ${SCHEMA}.ai_usage WHERE operation IN ('sign-design', 'remove-text') ORDER BY id`);
+    expect(usage.rows.map((r) => r.operation)).toEqual(['sign-design', 'sign-design', 'remove-text', 'remove-text']);
+  });
+
+  it('AI layer edit replaces image content but never redraws protected portraits', async () => {
+    const no = await request(app).post('/api/ai/layer-edit').set('Authorization', `Bearer ${adminToken}`).send({ assetId: photoId, prompt: 'เปลี่ยนเป็นโทนเขียว', preserveOriginal: true });
+    expect(no.status).toBe(409);
+    const ok = await request(app).post('/api/ai/layer-edit').set('Authorization', `Bearer ${empToken}`).send({ assetId: photoId, prompt: 'เปลี่ยนเป็นโทนเขียว', kind: 'element' });
+    expect(ok.status).toBe(201);
+    expect([ok.body.asset.width, ok.body.asset.height]).toEqual([1200, 800]);
+    expect(images.editPrompts.at(-1)).toContain('pure white');
+    expect(images.editPrompts.at(-1)).toContain('Do not add any text');
+  });
+});
+
+describe('AI settings in the app (admin enters API keys)', () => {
+  const KEY = `sk-test-${'a'.repeat(30)}WXYZ`;
+  let cfg2: typeof cfg;
+  let app2: ReturnType<typeof createApp>['app'];
+  let ctx2: ReturnType<typeof createApp>['ctx'];
+  beforeAll(() => {
+    cfg2 = { ...cfg, openaiApiKey: '', geminiApiKey: '', anthropicApiKey: '', imageProvider: 'none', layoutProvider: 'none' };
+    ({ app: app2, ctx: ctx2 } = createApp({ cfg: cfg2, db, ai: null, images: null }));
+  });
+  afterAll(async () => {
+    await db.query(`DELETE FROM ${SCHEMA}.app_settings`);
+  });
+
+  it('only admins can read or change AI settings', async () => {
+    expect((await request(app2).get('/api/admin/ai-settings').set('Authorization', `Bearer ${empToken}`)).status).toBe(403);
+    expect((await request(app2).put('/api/admin/ai-settings').set('Authorization', `Bearer ${empToken}`).send({ keys: { openai: KEY } })).status).toBe(403);
+    const g = await request(app2).get('/api/admin/ai-settings').set('Authorization', `Bearer ${adminToken}`);
+    expect(g.status).toBe(200);
+    expect(g.body.keys.openai.source).toBe('none');
+    expect(g.body.active.image).toBeNull();
+  });
+
+  it('rejects a ChatGPT password or a key of the wrong provider and saves nothing', async () => {
+    const bad = await request(app2).put('/api/admin/ai-settings').set('Authorization', `Bearer ${adminToken}`).send({ keys: { openai: 'my-chatgpt-password-123456' } });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error).toContain('sk-');
+    const wrong = await request(app2).put('/api/admin/ai-settings').set('Authorization', `Bearer ${adminToken}`).send({ keys: { gemini: KEY } });
+    expect(wrong.status).toBe(400);
+    expect((await db.query(`SELECT count(*)::int AS n FROM ${SCHEMA}.app_settings`)).rows[0].n).toBe(0);
+  });
+
+  it('stores the key encrypted, never sends it back, and turns AI on without a restart', async () => {
+    const r = await request(app2).put('/api/admin/ai-settings').set('Authorization', `Bearer ${adminToken}`).send({ keys: { openai: KEY } });
+    expect(r.status).toBe(200);
+    expect(JSON.stringify(r.body)).not.toContain(KEY);
+    expect(r.body.keys.openai).toMatchObject({ source: 'app', hint: '…WXYZ' });
+    expect(r.body.active.image).toMatchObject({ name: 'openai' });
+    expect(r.body.active.layout).toMatchObject({ provider: 'openai' });
+    // ในฐานข้อมูลเป็นข้อมูลเข้ารหัส ไม่ใช่ข้อความ Key
+    const row = (await db.query(`SELECT secret FROM ${SCHEMA}.app_settings WHERE name = 'openai_api_key'`)).rows[0];
+    expect(row.secret.includes(Buffer.from(KEY))).toBe(false);
+    expect(decryptSecret(cfg2, row.secret)).toBe(KEY);
+    const st = await request(app2).get('/api/ai/status').set('Authorization', `Bearer ${empToken}`);
+    expect(st.body.imageProvider.configured).toBe(true);
+    const g = await request(app2).get('/api/admin/ai-settings').set('Authorization', `Bearer ${adminToken}`);
+    expect(JSON.stringify(g.body)).not.toContain(KEY);
+    const audit = await db.query(`SELECT target FROM ${SCHEMA}.audit_log WHERE action = 'ai.key.set'`);
+    expect(audit.rows.map((x) => x.target)).toContain('openai');
+    expect(JSON.stringify(audit.rows)).not.toContain(KEY);
+    // เปลี่ยนกุญแจเข้ารหัส → อ่านไม่ได้ ต้องใส่ใหม่ (ไม่ล้ม)
+    const ov = await loadAiOverrides(db, { ...cfg2, settingsSecret: 'another-secret-another-secret-123' });
+    expect(ov.unreadable).toEqual(['openai']);
+  });
+
+  it('can switch the image provider off and remove the key', async () => {
+    const off = await request(app2).put('/api/admin/ai-settings').set('Authorization', `Bearer ${adminToken}`).send({ imageProvider: 'none' });
+    expect(off.body.active.image).toBeNull();
+    expect(off.body.active.layout).not.toBeNull();
+    const del = await request(app2).put('/api/admin/ai-settings').set('Authorization', `Bearer ${adminToken}`).send({ keys: { openai: null }, imageProvider: 'auto' });
+    expect(del.body.keys.openai.source).toBe('none');
+    expect(del.body.active.layout).toBeNull();
+    expect(ctx2.images).toBeNull();
+    const t = await request(app2).post('/api/admin/ai-settings/test').set('Authorization', `Bearer ${adminToken}`).send({ name: 'openai' });
+    expect(t.status).toBe(400);
   });
 });
 
