@@ -72,7 +72,7 @@
 - ใหม่: `packages/engine/src/matting.ts`, `packages/engine/test/matting.test.ts`, `packages/engine/test/fixtures/portrait-fictional.jpg` (+README — ภาพบุคคลสมมติที่สร้างด้วย AI), `apps/server/src/fetch-model.ts`, `.npmrc` (`onnxruntime-node-install=skip` — ไม่ดาวน์โหลด CUDA ~500 MB)
 - แก้: `packages/engine/src/{imageops,index}.ts`, `packages/engine/package.json`, `packages/shared/src/{idphoto,api,modules}.ts`, `packages/shared/test/idphoto.test.ts`,
   `apps/server/{build.mjs,package.json}`, `apps/server/src/{index.ts,routes/ai.ts}`, `apps/server/test/api.test.ts`,
-  `apps/desktop/{package.json,electron/build.mjs,electron/main.ts}`, `apps/desktop/src/dialogs/IdPhotoDialog.tsx`, `apps/desktop/src/components/PropertiesPanel.tsx`, `.gitignore` (`models/`)
+  `apps/desktop/{package.json,electron/build.mjs,electron/main.ts}`, `apps/desktop/src/dialogs/IdPhotoDialog.tsx`, `apps/desktop/src/components/{PropertiesPanel,AiLayerBar}.tsx`, `.gitignore` (`models/`)
 
 ### ไม่เปลี่ยน
 - ฐานข้อมูล (ไม่มี migration), ระบบเดิมทั้งหมด, `render.yaml`
@@ -686,6 +686,10 @@
 - **เข้าสู่ระบบง่ายขึ้น (แก้ "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง")**
   - เซิร์ฟเวอร์ตัดช่องว่าง/ขึ้นบรรทัดที่ติดมากับ `ADMIN_USERNAME` / `ADMIN_PASSWORD` ตอนวางในหน้า Environment · บันทึก (Logs) บอกความยาวรหัสผ่านหลังตั้งใหม่ (ไม่แสดงรหัส)
   - หน้าเข้าสู่ระบบมีปุ่ม "แสดง/ซ่อน" รหัสผ่าน และเตือนเมื่อแป้นพิมพ์ยังเป็นภาษาไทย · Caps Lock เปิด · มีช่องว่างหน้า/ท้ายรหัส
+- **แก้: แถบ ✨ AI ปรับงาน ขึ้น "ยังไม่มีพื้นหลัง" ทั้งที่งานมีภาพ** (ปุ่ม "ให้ AI ปรับ" / "ส่งไปปรับที่ ChatGPT" กดไม่ได้)
+  - เดิมรับเฉพาะเลเยอร์ที่ตั้งเป็นพื้นหลัง — ภาพที่วางเข้ามาเอง (เช่นภาพป้ายทั้งใบ) จึงไม่ถูกนับ · ตอนนี้ใช้ `pickBackgroundTarget`: เลเยอร์พื้นหลัง → ภาพที่คลุมหน้างาน ≥60% → ภาพที่เลือกอยู่
+  - ภาพที่วางเข้ามาจะตั้ง "รักษาภาพบุคคลต้นฉบับ" อัตโนมัติ (AI ไม่วาดใหม่) — แถบเพิ่มลิงก์ "ภาพนี้ไม่มีใบหน้าคนจริง — อนุญาตให้ AI ปรับ" (ผู้ใช้ยืนยันเอง เปิดคืนได้ที่แผงขวา)
+  - ปุ่มที่กดไม่ได้มีบรรทัดบอกเหตุผล · เตือนเมื่อภาพไม่ได้แยกเลเยอร์ว่า AI อาจทำตัวหนังสือไทยในภาพเพี้ยน (แนะนำ "แก้ข้อความในภาพ" ก่อน)
 
 ### ยังไม่มี / ข้อจำกัด (ตามจริง)
 - **AI แต่งภาพบุคคลยังไม่เคยทดสอบกับ Key จริง** — สภาพแวดล้อมพัฒนาออกไป api.openai.com ไม่ได้ ทดสอบด้วยผู้ให้บริการจำลองใน test/e2e (ความสว่างหลังลงสีตรงต้นฉบับ, พิกเซลวัตถุหลังตัดเป็นของเดิม, ภาพไม่มีคน → ปฏิเสธ) · คุณภาพชุด/สีจริงขึ้นกับโมเดล AI
@@ -698,7 +702,7 @@
 ### แก้ไขไฟล์
 - ใหม่: `packages/shared/src/apilevel.ts`, `packages/shared/src/portrait-ai.ts`, `packages/shared/src/cutcontour.ts`, `packages/engine/src/portraitops.ts`, `apps/server/src/ai/portrait.ts`, `apps/desktop/src/components/ServerOutdatedBanner.tsx`, `apps/desktop/src/lib/login-hints.ts`, `apps/desktop/test/login-hints.test.ts`,
   `packages/shared/test/apilevel.test.ts`, `packages/shared/test/portrait-ai.test.ts`, `packages/shared/test/cutcontour.test.ts`, `packages/engine/test/portraitops.test.ts`
-- แก้: `packages/shared/src/{index,api,photolab,imposition,batch,modules}.ts`, `packages/shared/test/{photolab,batch}.test.ts`, `packages/engine/src/{index,imageops,restore,pdf}.ts`, `packages/engine/test/engine.test.ts`,
+- แก้: `packages/shared/src/{index,api,photolab,imposition,batch,modules}.ts`, `packages/shared/src/signlayers.ts`, `packages/shared/test/{photolab,batch,signlayers}.test.ts`, `packages/engine/src/{index,imageops,restore,pdf}.ts`, `packages/engine/test/engine.test.ts`,
   `apps/server/src/{app,config,index}.ts`, `apps/server/src/routes/ai.ts`, `apps/server/test/api.test.ts`,
   `apps/desktop/src/{App.tsx,styles.css}`, `apps/desktop/src/lib/{api,imagetools,platform}.ts`, `apps/desktop/electron/main.ts`, `apps/desktop/src/editor/export.ts`, `apps/desktop/src/components/PropertiesPanel.tsx`,
   `apps/desktop/src/dialogs/{AccountDialogs,PortraitDialog,ExportDialog,ImpositionDialog,DieCutDialog,BatchDialog,UpscaleDialog,RestoreDialog}.tsx`, `apps/desktop/src/photolab/PhotoLab.tsx`, `apps/desktop/package.json`,
