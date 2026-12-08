@@ -31,7 +31,7 @@ describe('studio modules (V4 menu)', () => {
     const hub = STUDIO_MODULES.find((m) => m.id === 'image-hub');
     expect(hub?.status).toBe('ready');
     expect(hub?.action).toEqual({ kind: 'openDialog', dialog: 'imageHub' });
-    expect(STUDIO_MODULES.find((m) => m.id === 'lib-prompt')?.action).toEqual({ kind: 'aiPanel' });
+    expect(STUDIO_MODULES.find((m) => m.id === 'lib-prompt')?.action).toEqual({ kind: 'openDialog', dialog: 'prompts' });
   });
 
   it('feature flags disable modules and ignore unknown ids', () => {

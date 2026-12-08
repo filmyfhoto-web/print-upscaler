@@ -16,7 +16,7 @@ export type ModuleAction =
   | { kind: 'newDocument' }
   | { kind: 'templates'; category?: string }
   | { kind: 'photoEdit'; panel?: 'properties' | 'ai' }
-  | { kind: 'openDialog'; dialog: 'projects' | 'settings' | 'users' | 'idPhoto' | 'upscale' | 'vectorize' | 'imposition' | 'batch' | 'stamp' | 'restore' | 'library' | 'imageHub' | 'aiSign' | 'portrait' | 'menu'; props?: Record<string, string> }
+  | { kind: 'openDialog'; dialog: 'projects' | 'settings' | 'users' | 'idPhoto' | 'upscale' | 'vectorize' | 'imposition' | 'batch' | 'stamp' | 'restore' | 'library' | 'imageHub' | 'aiSign' | 'portrait' | 'menu' | 'prompts'; props?: Record<string, string> }
   | { kind: 'library' }
   | { kind: 'aiPanel' }
   | { kind: 'none' };
@@ -80,7 +80,7 @@ export const STUDIO_MODULES: StudioModule[] = [
   { id: 'lib-template', group: 'assets', label: 'คลังแม่แบบ', icon: '▤', status: 'ready', note: 'เทมเพลต 11 หมวด + บันทึกเทมเพลตเอง', action: { kind: 'templates' } },
   { id: 'lib-frame', group: 'assets', label: 'คลังกรอบรูป', icon: '▢', status: 'ready', note: 'กรอบสำเร็จรูป 8 แบบ (ทองคลาสสิก ไม้ โพลารอยด์ ไว้อาลัยริบบิ้นดำ รับปริญญากรมท่า-ทอง ฯลฯ) เป็นรูปทรงเวกเตอร์ปรับตามขนาดงาน แก้สีได้ + กรอบ PNG ของร้าน (อัปโหลดเข้าคลังกลาง) วางเต็มงาน', action: { kind: 'openDialog', dialog: 'library', props: { tab: 'frame' } } },
   { id: 'lib-font', group: 'assets', label: 'คลังฟอนต์', icon: 'ก', status: 'ready', note: 'ฟอนต์ไทย 10 ตระกูล + อัปโหลดฟอนต์ของร้าน', action: { kind: 'library' } },
-  { id: 'lib-prompt', group: 'assets', label: 'คลังพร้อมท์ AI', icon: '💬', status: 'ready', note: 'พร้อมท์ภาษาไทยสำเร็จรูป 21 แบบ (ป้ายยินดี ไว้อาลัย ร้านค้า งานบวช/แต่ง พื้นหลัง ฯลฯ) เลือกเติมในแถบ AI ได้ทั้ง ออกแบบใหม่ / ปรับเลเยอร์ / สร้างพื้นหลัง และบันทึกพร้อมท์ของร้านเองไว้ใช้ซ้ำ (เก็บในเครื่องนี้) — การสร้างงานด้วย AI ยังต้องตั้งค่า API Key ที่เซิร์ฟเวอร์', action: { kind: 'aiPanel' } },
+  { id: 'lib-prompt', group: 'assets', label: 'คลังพร้อมท์ AI', icon: '💬', status: 'ready', note: 'พร้อมท์ภาษาไทยสำเร็จรูป 117 แบบ แบ่ง 3 ประเภท (ออกแบบป้ายใหม่ 78 · ปรับงานที่เลือก 16 · ภาพพื้นหลัง 23) ครบงานร้าน: ร้านค้า โปรโมชัน ยินดี ไว้อาลัย/พวงหรีด งานบุญ งานครอบครัว เทศกาล หน่วยงาน/โรงเรียน สิ่งพิมพ์เล็ก โรลอัพ/ฉากงาน · ค้นหาได้ ดูเนื้อความเต็ม แก้ก่อนใช้ได้ · กรอกชื่อ/เบอร์/วันที่ในช่อง แล้วกลายเป็น "ข้อความที่ต้องมีบนป้าย" (คงตัวอักษรครบ) · กดใช้แล้วพาไปหน้าออกแบบป้ายด้วย AI หรือแถบ AI ทันที · บันทึก/แก้/ลบพร้อมท์ของร้าน และส่งออก/นำเข้าไฟล์ให้เครื่องอื่น — พร้อมท์ของร้านเก็บในเครื่องนี้ (ยังไม่ซิงก์ผ่านเซิร์ฟเวอร์อัตโนมัติ) · การสร้างงานด้วย AI ต้องมี API Key ที่เซิร์ฟเวอร์ หรือใช้โหมด ChatGPT', action: { kind: 'openDialog', dialog: 'prompts' } },
 
   // ----- MANAGEMENT -----
   { id: 'history', group: 'management', label: 'ประวัติงาน', icon: '🕘', status: 'ready', note: 'งานบนเซิร์ฟเวอร์ เลขที่งาน และประวัติการแก้ไข (Revisions)', action: { kind: 'openDialog', dialog: 'projects' }, needsServer: true },
