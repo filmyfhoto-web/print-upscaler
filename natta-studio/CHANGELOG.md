@@ -635,3 +635,30 @@
   `apps/desktop/src/App.tsx`, `apps/desktop/src/dialogs/SignRefStudio.tsx`, `apps/desktop/src/dialogs/TextReplaceDialog.tsx`, `apps/desktop/src/components/PropertiesPanel.tsx`, `apps/desktop/src/editor/EditorController.ts`, `apps/desktop/src/lib/api.ts`, `apps/desktop/src/styles.css`,
   `README.md`, `docs/USER_GUIDE.md`, `CHANGELOG.md`
 - ไม่เปลี่ยน: ฐานข้อมูล (ไม่มี migration — `ai_usage.operation` เป็น TEXT อยู่แล้ว), `render.yaml`, ระบบ NATTA GROUP / print-upscaler เดิม
+
+## V4.5 — ตั้งค่า AI ในโปรแกรม (ใส่ API Key) + แถบขวากว้างและกระชับขึ้น — ยังไม่ขึ้นระบบจริง รอตรวจ
+
+### เพิ่ม
+- **ตั้งค่า AI · เชื่อมต่อ API** (ผู้ดูแล: ปุ่ม "ตั้งค่า AI" บนแถบด้านบน / หน้าแรก → ตั้งค่า AI / ปุ่มในแถบ AI เมื่อยังไม่เชื่อมต่อ)
+  - วาง Key ของ OpenAI / Gemini / Claude → **ทดสอบการเชื่อมต่อ** กับผู้ให้บริการจริงด้วยคำขอที่ไม่เสียเครดิต (อ่านข้อมูลโมเดล) → บันทึก → AI ใช้ได้ทันทีโดยไม่ต้องรีสตาร์ตเซิร์ฟเวอร์
+  - `GET/PUT /api/admin/ai-settings`, `POST /api/admin/ai-settings/test` (เฉพาะ admin) · ตรวจรูปแบบ Key ก่อนบันทึก (กันวางรหัสผ่าน ChatGPT / Key ผิดเจ้า) · เลือกผู้ให้บริการสร้างภาพ/จัดเลย์เอาต์ (อัตโนมัติ/เจาะจง/ปิด) · ลบ Key ได้
+  - ข้อความผิดพลาดภาษาไทย: Key ผิด (401), ไม่มีสิทธิ์ (403), เครดิตหมด (429), ยังไม่เห็นโมเดลสร้างภาพ (ต้อง Verify organization), เซิร์ฟเวอร์ออกอินเทอร์เน็ตไม่ได้
+- **แถบขวา**: กว้างขึ้น 320 → 380 px · ลากขอบซ้ายปรับ 300–620 px (จำไว้ในเครื่อง · ดับเบิลคลิก = ค่าเริ่มต้น · ปุ่มลูกศรบนคีย์บอร์ดได้) · หัวข้อที่พับ/กางจำไว้ · ตั้งค่างาน (ตัดตก/Safe/DPI) เรียงแถวเดียว ขนาดงานเป็นแถบสรุป · การแสดงผลเป็นปุ่มเรียงกริด
+
+### ความปลอดภัย (ตามกฎ: Key อยู่ Backend เท่านั้น)
+- Key ส่งจากหน้าจอไปเซิร์ฟเวอร์ครั้งเดียวตอนบันทึก → เก็บเข้ารหัส AES-256-GCM ในตารางใหม่ `app_settings` (กุญแจ = `SETTINGS_SECRET` หรือ `JWT_SECRET`)
+- เซิร์ฟเวอร์**ไม่ส่งค่าเต็มกลับ**ทุกกรณี — แสดงแค่แหล่งที่มา (ในโปรแกรม/Environment) และ 4 ตัวท้าย · ไม่เก็บในเครื่องผู้ใช้ · ไม่มีใน `VITE_*`
+- audit_log บันทึกว่าใครตั้ง/ลบ Key ของผู้ให้บริการไหน (ไม่มีค่า Key) · พนักงานเปิดหน้านี้ไม่ได้ (403)
+- Key ในโปรแกรมมาก่อนค่าใน Environment · ลบในโปรแกรม → กลับไปใช้ค่าใน Environment · เปลี่ยนกุญแจเข้ารหัส → แจ้งให้ใส่ Key ใหม่ (ไม่ล้ม)
+
+### ยังไม่มี / ข้อจำกัด (ตามจริง)
+- **ยังไม่ได้ทดสอบกับ Key จริง** — สภาพแวดล้อมพัฒนาออกอินเทอร์เน็ตไปยัง api.openai.com ไม่ได้ ปุ่มทดสอบจึงได้ข้อความ "ติดต่อผู้ให้บริการไม่ได้" ตามจริง (ทดสอบการเก็บ/เข้ารหัส/สิทธิ์ด้วย API test และ e2e)
+- เพดานงบ AI ยังตั้งที่ Environment (ยังแก้ในโปรแกรมไม่ได้)
+
+### แก้ไขไฟล์
+- ใหม่: `apps/server/src/migrations/003_app_settings.sql` (ตารางใหม่ ไม่แตะข้อมูลเดิม), `apps/server/src/ai/settings.ts`, `apps/server/src/routes/settings.ts`, `apps/desktop/src/dialogs/AiSettingsDialog.tsx`
+- แก้: `apps/server/src/config.ts` (`SETTINGS_SECRET`), `apps/server/src/context.ts`, `apps/server/src/app.ts`, `apps/server/src/index.ts`, `apps/server/test/api.test.ts`,
+  `packages/shared/src/modules.ts`, `apps/desktop/src/App.tsx`, `apps/desktop/src/store/app.ts`, `apps/desktop/src/lib/api.ts`, `apps/desktop/src/components/TopToolbar.tsx`, `apps/desktop/src/components/AiPanel.tsx`, `apps/desktop/src/components/AiLayerBar.tsx`, `apps/desktop/src/dialogs/SignRefStudio.tsx`,
+  `apps/desktop/src/components/RightPanel.tsx`, `apps/desktop/src/components/PropertiesPanel.tsx`, `apps/desktop/src/components/ui.tsx`, `apps/desktop/src/styles.css`,
+  `README.md`, `docs/USER_GUIDE.md`, `docs/GO_LIVE.md`, `CHANGELOG.md`
+- ไม่เปลี่ยน: `render.yaml` (ตัวแปรเดิมใช้ได้เหมือนเดิม), ระบบ NATTA GROUP / print-upscaler เดิม

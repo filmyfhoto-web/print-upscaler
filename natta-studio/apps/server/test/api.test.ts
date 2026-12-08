@@ -13,6 +13,7 @@ import { ensureAdmin, resetAdminPassword } from '../src/auth';
 import { mattingModelPath, setModelDir } from '@natta/engine';
 import type { DesignAi, LayoutRequest } from '../src/ai/claude';
 import type { ImageProvider } from '../src/ai/image-provider';
+import { decryptSecret, loadAiOverrides } from '../src/ai/settings';
 
 /**
  * Integration tests: ใช้ PostgreSQL จริง (TEST_DATABASE_URL)
@@ -380,6 +381,73 @@ describe('AI sign image design (in-app)', () => {
     expect([ok.body.asset.width, ok.body.asset.height]).toEqual([1200, 800]);
     expect(images.editPrompts.at(-1)).toContain('pure white');
     expect(images.editPrompts.at(-1)).toContain('Do not add any text');
+  });
+});
+
+describe('AI settings in the app (admin enters API keys)', () => {
+  const KEY = `sk-test-${'a'.repeat(30)}WXYZ`;
+  let cfg2: typeof cfg;
+  let app2: ReturnType<typeof createApp>['app'];
+  let ctx2: ReturnType<typeof createApp>['ctx'];
+  beforeAll(() => {
+    cfg2 = { ...cfg, openaiApiKey: '', geminiApiKey: '', anthropicApiKey: '', imageProvider: 'none', layoutProvider: 'none' };
+    ({ app: app2, ctx: ctx2 } = createApp({ cfg: cfg2, db, ai: null, images: null }));
+  });
+  afterAll(async () => {
+    await db.query(`DELETE FROM ${SCHEMA}.app_settings`);
+  });
+
+  it('only admins can read or change AI settings', async () => {
+    expect((await request(app2).get('/api/admin/ai-settings').set('Authorization', `Bearer ${empToken}`)).status).toBe(403);
+    expect((await request(app2).put('/api/admin/ai-settings').set('Authorization', `Bearer ${empToken}`).send({ keys: { openai: KEY } })).status).toBe(403);
+    const g = await request(app2).get('/api/admin/ai-settings').set('Authorization', `Bearer ${adminToken}`);
+    expect(g.status).toBe(200);
+    expect(g.body.keys.openai.source).toBe('none');
+    expect(g.body.active.image).toBeNull();
+  });
+
+  it('rejects a ChatGPT password or a key of the wrong provider and saves nothing', async () => {
+    const bad = await request(app2).put('/api/admin/ai-settings').set('Authorization', `Bearer ${adminToken}`).send({ keys: { openai: 'my-chatgpt-password-123456' } });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error).toContain('sk-');
+    const wrong = await request(app2).put('/api/admin/ai-settings').set('Authorization', `Bearer ${adminToken}`).send({ keys: { gemini: KEY } });
+    expect(wrong.status).toBe(400);
+    expect((await db.query(`SELECT count(*)::int AS n FROM ${SCHEMA}.app_settings`)).rows[0].n).toBe(0);
+  });
+
+  it('stores the key encrypted, never sends it back, and turns AI on without a restart', async () => {
+    const r = await request(app2).put('/api/admin/ai-settings').set('Authorization', `Bearer ${adminToken}`).send({ keys: { openai: KEY } });
+    expect(r.status).toBe(200);
+    expect(JSON.stringify(r.body)).not.toContain(KEY);
+    expect(r.body.keys.openai).toMatchObject({ source: 'app', hint: '…WXYZ' });
+    expect(r.body.active.image).toMatchObject({ name: 'openai' });
+    expect(r.body.active.layout).toMatchObject({ provider: 'openai' });
+    // ในฐานข้อมูลเป็นข้อมูลเข้ารหัส ไม่ใช่ข้อความ Key
+    const row = (await db.query(`SELECT secret FROM ${SCHEMA}.app_settings WHERE name = 'openai_api_key'`)).rows[0];
+    expect(row.secret.includes(Buffer.from(KEY))).toBe(false);
+    expect(decryptSecret(cfg2, row.secret)).toBe(KEY);
+    const st = await request(app2).get('/api/ai/status').set('Authorization', `Bearer ${empToken}`);
+    expect(st.body.imageProvider.configured).toBe(true);
+    const g = await request(app2).get('/api/admin/ai-settings').set('Authorization', `Bearer ${adminToken}`);
+    expect(JSON.stringify(g.body)).not.toContain(KEY);
+    const audit = await db.query(`SELECT target FROM ${SCHEMA}.audit_log WHERE action = 'ai.key.set'`);
+    expect(audit.rows.map((x) => x.target)).toContain('openai');
+    expect(JSON.stringify(audit.rows)).not.toContain(KEY);
+    // เปลี่ยนกุญแจเข้ารหัส → อ่านไม่ได้ ต้องใส่ใหม่ (ไม่ล้ม)
+    const ov = await loadAiOverrides(db, { ...cfg2, settingsSecret: 'another-secret-another-secret-123' });
+    expect(ov.unreadable).toEqual(['openai']);
+  });
+
+  it('can switch the image provider off and remove the key', async () => {
+    const off = await request(app2).put('/api/admin/ai-settings').set('Authorization', `Bearer ${adminToken}`).send({ imageProvider: 'none' });
+    expect(off.body.active.image).toBeNull();
+    expect(off.body.active.layout).not.toBeNull();
+    const del = await request(app2).put('/api/admin/ai-settings').set('Authorization', `Bearer ${adminToken}`).send({ keys: { openai: null }, imageProvider: 'auto' });
+    expect(del.body.keys.openai.source).toBe('none');
+    expect(del.body.active.layout).toBeNull();
+    expect(ctx2.images).toBeNull();
+    const t = await request(app2).post('/api/admin/ai-settings/test').set('Authorization', `Bearer ${adminToken}`).send({ name: 'openai' });
+    expect(t.status).toBe(400);
   });
 });
 

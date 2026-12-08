@@ -10,6 +10,10 @@ import { authRoutes } from './routes/auth';
 import { assetRoutes } from './routes/assets';
 import { projectRoutes } from './routes/projects';
 import { aiRoutes } from './routes/ai';
+import { settingsRoutes } from './routes/settings';
+import { effectiveConfig, loadAiOverrides } from './ai/settings';
+import { createDesignAi } from './ai/design-ai';
+import { createImageProvider } from './ai/image-provider';
 import { AiBudget } from './ai/budget';
 import type { DesignAi } from './ai/claude';
 import type { ImageProvider } from './ai/image-provider';
@@ -32,6 +36,11 @@ export function createApp(deps: AppDeps) {
     budget: new AiBudget(db, cfg),
     async audit(userId, action, target = '') {
       await db.query('INSERT INTO audit_log (user_id, action, target) VALUES ($1,$2,$3)', [userId, action, target]).catch(() => undefined);
+    },
+    async reloadAi() {
+      const eff = effectiveConfig(cfg, await loadAiOverrides(db, cfg));
+      ctx.ai = createDesignAi(eff);
+      ctx.images = createImageProvider(eff);
     },
   };
 
@@ -73,6 +82,7 @@ export function createApp(deps: AppDeps) {
   app.use('/api', assetRoutes(ctx));
   app.use('/api', projectRoutes(ctx));
   app.use('/api', aiRoutes(ctx));
+  app.use('/api', settingsRoutes(ctx));
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'ไม่พบ API นี้' });
   });

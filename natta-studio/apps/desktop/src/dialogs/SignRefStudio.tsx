@@ -572,7 +572,7 @@ export function SignRefStudio(props: { seedText?: string; onDone: () => void }) 
           ) : !aiStatus ? (
             <p className="muted small">กำลังตรวจสถานะ AI ของเซิร์ฟเวอร์…</p>
           ) : !imageReady ? (
-            <p className="muted small">เซิร์ฟเวอร์ยังไม่ได้ใส่ API Key สร้างภาพ (OPENAI_API_KEY หรือ GEMINI_API_KEY) — ผู้ดูแลตั้งที่ Backend แล้วปุ่มนี้จะใช้ได้ · ระหว่างนี้ใช้ ChatGPT ได้ฟรี</p>
+            <p className="muted small">ยังไม่ได้เชื่อมต่อ AI สร้างภาพ — ผู้ดูแลใส่ API Key ได้ที่ "ตั้งค่า AI" (แถบบน) แล้วปุ่มนี้จะใช้ได้ทันที · ระหว่างนี้ใช้ ChatGPT ได้ฟรี</p>
           ) : (
             <>
               {refs.length > 0 && (

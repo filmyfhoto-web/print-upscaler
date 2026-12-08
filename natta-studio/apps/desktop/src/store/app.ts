@@ -45,6 +45,7 @@ export type DialogName =
   | 'portrait'
   | 'menu'
   | 'prompts'
+  | 'aiSettings'
   | null;
 
 export type RightPanel = 'properties' | 'layers' | 'ai' | 'library' | 'job';

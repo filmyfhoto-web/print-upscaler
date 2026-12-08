@@ -191,11 +191,18 @@ export function AiPanel() {
         {status && (
           <>
             <div className="status-line">
-              <span className={`dot ${layout?.configured ? 'ok' : 'bad'}`} /> ออกแบบเลย์เอาต์: {layout?.configured ? `${layout.provider === 'openai' ? 'GPT' : 'Claude'} · ${layout.model}` : 'ยังไม่ได้ตั้งค่า OPENAI_API_KEY หรือ ANTHROPIC_API_KEY ที่เซิร์ฟเวอร์'}
+              <span className={`dot ${layout?.configured ? 'ok' : 'bad'}`} /> ออกแบบเลย์เอาต์: {layout?.configured ? `${layout.provider === 'openai' ? 'GPT' : 'Claude'} · ${layout.model}` : 'ยังไม่เชื่อมต่อ'}
             </div>
             <div className="status-line">
-              <span className={`dot ${status.imageProvider.configured ? 'ok' : 'bad'}`} /> สร้างภาพ: {status.imageProvider.configured ? `${status.imageProvider.name} (${status.imageProvider.model})` : 'ยังไม่ได้ตั้งค่า Image Provider'}
+              <span className={`dot ${status.imageProvider.configured ? 'ok' : 'bad'}`} /> สร้างภาพ: {status.imageProvider.configured ? `${status.imageProvider.name} (${status.imageProvider.model})` : 'ยังไม่เชื่อมต่อ'}
             </div>
+            {(!layout?.configured || !status.imageProvider.configured) && (
+              useApp.getState().user?.role === 'admin' ? (
+                <button className="btn tiny" onClick={() => useApp.getState().openDialog('aiSettings')}>⚙ ใส่ API Key / ทดสอบการเชื่อมต่อ</button>
+              ) : (
+                <div className="muted small">ให้ผู้ดูแลระบบใส่ API Key ที่ "ตั้งค่า AI"</div>
+              )
+            )}
             {u && (
               <div className="usage">
                 <div>

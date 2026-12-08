@@ -234,6 +234,19 @@ class ApiClient {
     return this.json(`/templates/${id}`, 'DELETE');
   }
 
+  // ----- ตั้งค่า AI (ผู้ดูแล) — เซิร์ฟเวอร์ไม่ส่ง Key ค่าเต็มกลับมา -----
+  aiSettings() {
+    return this.json<AiSettings>('/admin/ai-settings');
+  }
+
+  saveAiSettings(body: { keys?: Partial<Record<AiKeyName, string | null>>; imageProvider?: string; layoutProvider?: string }) {
+    return this.json<AiSettings>('/admin/ai-settings', 'PUT', body);
+  }
+
+  testAiKey(name: AiKeyName, key?: string) {
+    return this.json<{ ok: boolean; message: string }>('/admin/ai-settings/test', 'POST', { name, key });
+  }
+
   // ----- AI -----
   aiStatus() {
     return this.json<AiStatus>('/ai/status');
@@ -293,3 +306,21 @@ class ApiClient {
 }
 
 export const api = new ApiClient();
+
+export type AiKeyName = 'openai' | 'gemini' | 'anthropic';
+export interface AiKeyInfo {
+  source: 'app' | 'env' | 'none';
+  hint?: string;
+  updatedAt?: string;
+  envAlsoSet?: boolean;
+  envName?: string;
+  unreadable: boolean;
+}
+export interface AiSettings {
+  keys: Record<AiKeyName, AiKeyInfo>;
+  choice: { imageProvider: string; layoutProvider: string };
+  effective: { imageProvider: string; layoutProvider: string };
+  active: { layout: { provider: string; model: string } | null; image: { name: string; model: string } | null };
+  models: { openaiImage: string; openaiLayout: string; geminiImage: string; claude: string };
+  limits: { dailyUsd: number; monthlyUsd: number; perUserDailyUsd: number };
+}

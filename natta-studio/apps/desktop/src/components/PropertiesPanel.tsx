@@ -865,17 +865,20 @@ function DocumentPanel() {
         <Field label="ชื่องาน">
           <input type="text" value={d.name} onChange={(e) => ed.updateDocumentSettings({ name: e.target.value || 'งานออกแบบ' })} />
         </Field>
-        <div className="muted">
-          ขนาด {formatLength(d.size.widthMm, 'cm')} × {formatLength(d.size.heightMm, 'cm')} · {d.size.dpi} DPI
+        <div className="doc-size-chip">
+          <b>
+            {formatLength(d.size.widthMm, 'cm')} × {formatLength(d.size.heightMm, 'cm')}
+          </b>
+          <span>{d.size.dpi} DPI</span>
         </div>
-        <div className="grid2">
-          <Field label="ระยะตัดตก (มม.)" inline>
-            <NumberInput value={d.bleedMm} min={0} max={100} onChange={(b) => ed.updateDocumentSettings({ bleedMm: b })} />
+        <div className="grid3">
+          <Field label="ตัดตก" inline>
+            <NumberInput value={d.bleedMm} min={0} max={100} suffix="มม." onChange={(b) => ed.updateDocumentSettings({ bleedMm: b })} />
           </Field>
-          <Field label="Safe Zone (มม.)" inline>
-            <NumberInput value={d.safeMm} min={0} max={500} onChange={(s) => ed.updateDocumentSettings({ safeMm: s })} />
+          <Field label="Safe Zone" inline>
+            <NumberInput value={d.safeMm} min={0} max={500} suffix="มม." onChange={(s) => ed.updateDocumentSettings({ safeMm: s })} />
           </Field>
-          <Field label="DPI ออกแบบ" inline>
+          <Field label="DPI" inline>
             <NumberInput value={d.size.dpi} min={72} max={1200} digits={0} onChange={(dpi) => ed.updateDocumentSettings({ size: { ...d.size, dpi } })} />
           </Field>
         </div>
@@ -928,9 +931,6 @@ export function ViewToggles() {
       <label className="check">
         <input type="checkbox" checked={ed.showGrid} onChange={(e) => ed.setView({ showGrid: e.target.checked })} /> กริด
       </label>
-      {ed.showGrid && (
-        <NumberInput value={ed.gridMm} min={1} max={1000} suffix="มม." onChange={(g) => ed.setView({ gridMm: g })} />
-      )}
       <label className="check">
         <input type="checkbox" checked={ed.snapEnabled} onChange={(e) => ed.setView({ snapEnabled: e.target.checked })} /> Snap
       </label>
@@ -943,6 +943,11 @@ export function ViewToggles() {
       <label className="check">
         <input type="checkbox" checked={ed.showGuides} onChange={(e) => ed.setView({ showGuides: e.target.checked })} /> เส้นไกด์
       </label>
+      {ed.showGrid && (
+        <div className="toggles-wide">
+          <NumberInput value={ed.gridMm} min={1} max={1000} suffix="มม." title="ระยะกริด" onChange={(g) => ed.setView({ gridMm: g })} />
+        </div>
+      )}
       {ed.doc.guides.length > 0 && (
         <button className="btn small" onClick={() => ed.clearGuides()}>
           ลบเส้นไกด์ทั้งหมด

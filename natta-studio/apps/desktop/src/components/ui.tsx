@@ -164,8 +164,22 @@ export function FillEditor(props: { value: Fill | null; onChange: (v: Fill | nul
   );
 }
 
+/** หัวข้อที่ผู้ใช้พับ/กางไว้ — จำไว้ในเครื่อง เปิดครั้งต่อไปเป็นแบบเดิม */
+const SECTION_KEY = 'natta.sections';
+function sectionMemory(): Record<string, boolean> {
+  try {
+    return JSON.parse(localStorage.getItem(SECTION_KEY) ?? '{}') as Record<string, boolean>;
+  } catch {
+    return {};
+  }
+}
+
 export function Section(props: { title: string; children: ReactNode; right?: ReactNode; defaultOpen?: boolean }) {
-  const [open, setOpen] = useState(props.defaultOpen ?? true);
+  const [open, setOpenState] = useState(() => sectionMemory()[props.title] ?? props.defaultOpen ?? true);
+  const setOpen = (v: boolean) => {
+    setOpenState(v);
+    localStorage.setItem(SECTION_KEY, JSON.stringify({ ...sectionMemory(), [props.title]: v }));
+  };
   return (
     <section className="panel-section">
       <header onClick={() => setOpen(!open)}>

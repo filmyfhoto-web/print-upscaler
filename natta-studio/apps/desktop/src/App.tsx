@@ -34,6 +34,7 @@ import { ExportDialog } from './dialogs/ExportDialog';
 import { TemplatesDialog } from './dialogs/TemplatesDialog';
 import { ProjectsDialog } from './dialogs/ProjectsDialog';
 import { LoginDialog, SettingsDialog, UsersDialog } from './dialogs/AccountDialogs';
+import { AiSettingsDialog } from './dialogs/AiSettingsDialog';
 import { SaveTemplateDialog, ShortcutsDialog, AboutDialog } from './dialogs/MiscDialogs';
 import { fonts } from './editor/fonts';
 import { StudioSidebar, ModuleGrid, useStudioModules } from './components/StudioHome';
@@ -306,6 +307,7 @@ export function App() {
       {s.dialog === 'login' && <LoginDialog />}
       {s.dialog === 'settings' && <SettingsDialog />}
       {s.dialog === 'users' && <UsersDialog />}
+      {s.dialog === 'aiSettings' && <AiSettingsDialog />}
       {s.dialog === 'saveTemplate' && <SaveTemplateDialog />}
       {s.dialog === 'shortcuts' && <ShortcutsDialog />}
       {s.dialog === 'about' && <AboutDialog />}

@@ -256,7 +256,7 @@ export function AiLayerBar() {
         <div className="ailb-note">เข้าสู่ระบบเซิร์ฟเวอร์ของร้านเพื่อใช้ AI ในโปรแกรม — หรือใช้ "ส่งไปปรับที่ ChatGPT" ได้ฟรี</div>
       ) : status && !aiOk ? (
         <div className="ailb-note">
-          {tab === 'text' ? 'เซิร์ฟเวอร์ยังไม่ได้ตั้ง AI จัดข้อความ (OPENAI_API_KEY หรือ ANTHROPIC_API_KEY)' : 'เซิร์ฟเวอร์ยังไม่ได้ตั้ง API Key สร้างภาพ (OPENAI_API_KEY หรือ GEMINI_API_KEY)'} — ใช้ทางฟรีผ่าน ChatGPT ได้
+          {tab === 'text' ? 'ยังไม่ได้เชื่อมต่อ AI จัดข้อความ' : 'ยังไม่ได้เชื่อมต่อ AI สร้างภาพ'} — ผู้ดูแลใส่ API Key ได้ที่ "ตั้งค่า AI" (แถบบน) · ระหว่างนี้ใช้ทางฟรีผ่าน ChatGPT ได้
         </div>
       ) : null}
       {busy && <div className="ailb-note">{busy}</div>}

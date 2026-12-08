@@ -16,7 +16,7 @@ export type ModuleAction =
   | { kind: 'newDocument' }
   | { kind: 'templates'; category?: string }
   | { kind: 'photoEdit'; panel?: 'properties' | 'ai' }
-  | { kind: 'openDialog'; dialog: 'projects' | 'settings' | 'users' | 'idPhoto' | 'upscale' | 'vectorize' | 'imposition' | 'batch' | 'stamp' | 'restore' | 'library' | 'imageHub' | 'aiSign' | 'portrait' | 'menu' | 'prompts'; props?: Record<string, string> }
+  | { kind: 'openDialog'; dialog: 'projects' | 'settings' | 'users' | 'idPhoto' | 'upscale' | 'vectorize' | 'imposition' | 'batch' | 'stamp' | 'restore' | 'library' | 'imageHub' | 'aiSign' | 'portrait' | 'menu' | 'prompts' | 'aiSettings'; props?: Record<string, string> }
   | { kind: 'library' }
   | { kind: 'aiPanel' }
   | { kind: 'photoLab' }
@@ -88,7 +88,7 @@ export const STUDIO_MODULES: StudioModule[] = [
   { id: 'history', group: 'management', label: 'ประวัติงาน', icon: '🕘', status: 'ready', note: 'งานบนเซิร์ฟเวอร์ เลขที่งาน และประวัติการแก้ไข (Revisions)', action: { kind: 'openDialog', dialog: 'projects' }, needsServer: true },
   { id: 'projects', group: 'management', label: 'จัดการโปรเจกต์', icon: '🗂', status: 'ready', note: 'ค้นหา ทำสำเนา ลบ และเปลี่ยนสถานะงาน', action: { kind: 'openDialog', dialog: 'projects' }, needsServer: true },
   { id: 'natta-print', group: 'management', label: 'เชื่อมต่อ natta.print', icon: '🔗', status: 'planned', phase: 5, note: 'รอข้อมูลระบบ natta.print (URL / API) เพื่อเชื่อมใบสั่งงาน', action: none },
-  { id: 'ai-settings', group: 'management', label: 'ตั้งค่า AI', icon: '⚙', status: 'partial', note: 'ดูสถานะ AI (เชื่อมต่อแล้วหรือยัง) และงบที่ใช้ไป วันนี้/เดือนนี้ — ผู้ให้บริการและ API Key ตั้งที่ Backend เท่านั้น', action: { kind: 'aiPanel' } },
+  { id: 'ai-settings', group: 'management', label: 'ตั้งค่า AI', icon: '⚙', status: 'ready', note: 'ผู้ดูแลวาง API Key (OpenAI / Gemini / Claude) ได้ในโปรแกรม — เก็บเข้ารหัสที่เซิร์ฟเวอร์ หน้าจอเห็นแค่ 4 ตัวท้าย · ปุ่มทดสอบการเชื่อมต่อจริง (ไม่เสียเครดิต) · เลือกผู้ให้บริการสร้างภาพ/จัดเลย์เอาต์ · ดูงบที่ใช้ — เพดานงบตั้งที่ Backend (Environment)', action: { kind: 'openDialog', dialog: 'aiSettings' } },
   { id: 'settings', group: 'management', label: 'ตั้งค่าโปรแกรม', icon: '🛠', status: 'ready', note: 'เซิร์ฟเวอร์ บัญชีผู้ใช้ และรหัสผ่าน', action: { kind: 'openDialog', dialog: 'settings' } },
 ];
 
