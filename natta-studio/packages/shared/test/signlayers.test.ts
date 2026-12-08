@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { pickBackgroundTarget, pageCoverage } from '../src/signlayers';
+import type { Layer } from '../src/document';
 import {
   averageColor,
   buildLayeredSignDocument,
@@ -227,5 +229,25 @@ describe('text boxes from draft vs clean difference', () => {
     expect(tall.instruction).toContain('vertical band');
     expect(centerCropBox(1536, 1024, 5)).toEqual({ left: 0, top: 358, width: 1536, height: 307 });
     expect(centerCropBox(1024, 1024, 0.5)).toEqual({ left: 256, top: 0, width: 512, height: 1024 });
+  });
+});
+
+
+describe('pickBackgroundTarget', () => {
+  const img = (id: string, role: string, x: number, y: number, w: number, h: number, extra: object = {}) =>
+    ({ id, name: id, type: 'image', role, x, y, width: w, height: h, rotation: 0, opacity: 1, locked: false, visible: true, flipX: false, flipY: false, src: `asset:${id}`, preserveOriginal: false, ...extra }) as unknown as Layer;
+  it('falls back to a placed image that covers the page when no layer has role=background', () => {
+    const banner = img('banner', 'photo', 0, 0, 2400, 1200);
+    const logo = img('logo', 'logo', 100, 100, 200, 200);
+    expect(pageCoverage(banner, 2400, 1200)).toBe(1);
+    expect(pickBackgroundTarget([banner, logo], 2400, 1200, null)).toMatchObject({ layer: { id: 'banner' }, via: 'cover' });
+  });
+  it('prefers a real background layer, then the selected image', () => {
+    const bg = img('bg', 'background', 0, 0, 100, 100);
+    const small = img('small', 'graphic', 10, 10, 20, 20);
+    expect(pickBackgroundTarget([small, bg], 100, 100, small)).toMatchObject({ layer: { id: 'bg' }, via: 'role' });
+    expect(pickBackgroundTarget([small], 100, 100, small)).toMatchObject({ layer: { id: 'small' }, via: 'selected' });
+    expect(pickBackgroundTarget([small], 100, 100, null)).toBeNull();
+    expect(pickBackgroundTarget([img('h', 'photo', 0, 0, 100, 100, { visible: false })], 100, 100, null)).toBeNull();
   });
 });

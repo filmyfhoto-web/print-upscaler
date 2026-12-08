@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
-import type { PublicUser } from '@natta/shared';
+import { useEffect, useState, type KeyboardEvent } from 'react';
+import { outdatedServerMessage, serverApiLevel, type PublicUser } from '@natta/shared';
 import { Modal, Field } from '../components/ui';
 import { useApp, reportError } from '../store/app';
 import { api } from '../lib/api';
 import { saveToCloud } from '../commands';
+import { loginHints } from '../lib/login-hints';
 
 export function LoginDialog() {
   const { closeDialog, setUser, openDialog, dialogProps } = useApp();
@@ -12,6 +13,10 @@ export function LoginDialog() {
   const [password, setPassword] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showPw, setShowPw] = useState(false);
+  const [caps, setCaps] = useState(false);
+  const hints = loginHints(username, password, caps);
+  const trackCaps = (e: KeyboardEvent) => setCaps(e.getModifierState?.('CapsLock') ?? false);
 
   const submit = async () => {
     setBusy(true);
@@ -56,11 +61,29 @@ export function LoginDialog() {
         }}
       >
         <Field label="ชื่อผู้ใช้">
-          <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus autoComplete="username" />
+          <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} onKeyDown={trackCaps} autoFocus autoComplete="username" />
         </Field>
         <Field label="รหัสผ่าน">
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+          <div className="row tight" style={{ gap: 6 }}>
+            <input
+              type={showPw ? 'text' : 'password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              onKeyDown={trackCaps}
+              onKeyUp={trackCaps}
+              autoComplete="current-password"
+              style={{ flex: 1 }}
+            />
+            <button type="button" className="btn" onClick={() => setShowPw((v) => !v)} title="แสดง/ซ่อนรหัสผ่านเพื่อตรวจว่าพิมพ์ถูก">
+              {showPw ? 'ซ่อน' : 'แสดง'}
+            </button>
+          </div>
         </Field>
+        {hints.map((h) => (
+          <div key={h} className="warn small">
+            {h}
+          </div>
+        ))}
         <Field label="ที่อยู่เซิร์ฟเวอร์" hint="เช่น https://natta-studio-api.onrender.com หรือ http://localhost:8787">
           <input type="url" value={server} onChange={(e) => setServer(e.target.value)} />
         </Field>
@@ -83,7 +106,9 @@ export function SettingsDialog() {
     api.setBaseUrl(server);
     try {
       const h = await api.health();
-      setHealth(`✓ เชื่อมต่อได้ (เวอร์ชัน ${h.version})`);
+      const old = outdatedServerMessage(h);
+      const tag = `API ระดับ ${serverApiLevel(h)}${h.commit ? ` · commit ${h.commit}` : ''}`;
+      setHealth(old ? `⚠ เชื่อมต่อได้ (${tag}) — ${old}` : `✓ เชื่อมต่อได้ (${tag} · ตรงกับหน้าจอนี้)`);
     } catch (e) {
       setHealth(`✗ ${(e as Error).message}`);
     }

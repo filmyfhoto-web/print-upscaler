@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { IMPOSITION_SHEETS, buildImpositionSheet, computeImposition, sheetsNeeded, type ImpositionLayout, type ImpositionMarks, type ImpositionRotate } from '@natta/shared';
+import { IMPOSITION_SHEETS, buildImpositionSheet, computeImposition, cutPathsFromDocument, hasCutLayers, sheetsNeeded, stripCutLayers, type CutPath, type ImpositionLayout, type ImpositionMarks, type ImpositionRotate } from '@natta/shared';
 import { Modal, Field, NumberInput } from '../components/ui';
 import { useApp, reportError } from '../store/app';
 import { useActiveTab } from '../hooks';
@@ -210,8 +210,12 @@ export function ImpositionDialog() {
     try {
       let blob: Blob;
       let name: string;
+      let cutPaths: CutPath[] = [];
       if (fromDoc) {
-        const r = await renderDocumentPng(doc!, cfg.dpi, true, (d, t) => setBusy(`กำลังเรนเดอร์ชิ้นงาน ${d}/${t}…`));
+        // เส้นไดคัทของงาน → ไม่เรนเดอร์ลงภาพ แต่วางเป็นเส้นเวกเตอร์ให้ทุกชิ้นบนแผ่น
+        cutPaths = hasCutLayers(doc!) ? cutPathsFromDocument(doc!) : [];
+        const printable = cutPaths.length ? stripCutLayers(doc!) : doc!;
+        const r = await renderDocumentPng(printable, cfg.dpi, true, (d, t) => setBusy(`กำลังเรนเดอร์ชิ้นงาน ${d}/${t}…`));
         blob = r.blob;
         name = doc!.name;
       } else {
@@ -221,9 +225,10 @@ export function ImpositionDialog() {
       if (layout.rotated) blob = await rotateImage90(blob);
       const a = await assets.addLocal(blob.type === 'image/png' || blob.type === 'image/jpeg' || blob.type === 'image/webp' ? blob : new Blob([blob], { type: 'image/png' }), `${name}-ชิ้นงาน.png`);
       const sheetName = `${name} จัดหน้า ${layout.count} ชิ้น`;
-      const sheetDoc = buildImpositionSheet({ name: sheetName, layout, bleedMm: Math.max(0, item.bleed), src: `asset:${a.id}`, naturalWidth: a.width, naturalHeight: a.height, marks: cfg.marks, dpi: cfg.dpi });
+      const sheetDoc = buildImpositionSheet({ name: sheetName, layout, bleedMm: Math.max(0, item.bleed), src: `asset:${a.id}`, naturalWidth: a.width, naturalHeight: a.height, marks: cfg.marks, dpi: cfg.dpi, cutPaths });
       openTab(sheetDoc);
       close();
+      if (cutPaths.length) useApp.getState().toast('success', `วางเส้นไดคัทให้ทั้ง ${layout.count} ชิ้นแล้ว — ส่งออก PDF แล้วเส้นจะเป็นสี spot CutContour`);
     } catch (e) {
       reportError(e, 'จัดหน้าพิมพ์ไม่สำเร็จ');
     } finally {

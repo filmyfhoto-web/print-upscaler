@@ -66,8 +66,9 @@ export function loadConfig(env = process.env): Config {
     settingsSecret: env.SETTINGS_SECRET ?? '',
     jwtExpires: env.JWT_EXPIRES ?? '12h',
     corsOrigins: (env.CORS_ORIGINS ?? '').split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean),
-    adminUsername: env.ADMIN_USERNAME ?? '',
-    adminPassword: env.ADMIN_PASSWORD ?? '',
+    // ตัดช่องว่าง/ขึ้นบรรทัดที่ติดมาตอนวางค่าในหน้า Environment (สาเหตุที่พบบ่อยของ "รหัสผ่านไม่ถูกต้อง")
+    adminUsername: (env.ADMIN_USERNAME ?? '').trim().toLowerCase(),
+    adminPassword: (env.ADMIN_PASSWORD ?? '').trim(),
     adminResetPassword: ['true', '1', 'yes'].includes((env.ADMIN_RESET_PASSWORD ?? '').trim().toLowerCase()),
     anthropicApiKey: env.ANTHROPIC_API_KEY ?? '',
     claudeModel: env.CLAUDE_MODEL ?? 'claude-opus-5-5',

@@ -9,6 +9,7 @@ import {
   PORTRAIT_MODES,
   PORTRAIT_SIZES,
   portraitMode,
+  portraitAiOutfits,
   type AssetInfo,
   type PortraitImage,
   type PortraitMode,
@@ -16,7 +17,7 @@ import {
 import { Modal } from '../components/ui';
 import { useApp, reportError } from '../store/app';
 import { assets, type StoredAsset } from '../lib/assets';
-import { processAsset } from '../lib/imagetools';
+import { aiPortraitAsset, processAsset } from '../lib/imagetools';
 import { api } from '../lib/api';
 import { pickFile } from '../lib/platform';
 import { renderPreview } from '../editor/export';
@@ -54,7 +55,7 @@ async function trimmed(a: StoredAsset): Promise<PortraitImage> {
 /**
  * จัดภาพบุคคล: ภาพรับปริญญา / เปลี่ยนชุด / ภาพหน้าศพ
  * ตัดคนออกจากฉากด้วย AI ในเครื่อง (MODNet — ใบหน้าเดิม 100% ไม่มีค่าใช้จ่าย) → ฉาก + กรอบ + ชุดจากคลังของร้าน + ข้อความจริง → งานแก้ไขได้ทุกชิ้น
- * ไม่ใช้ AI สร้างภาพหรือสร้างใบหน้าใหม่ (ชุดเป็นภาพ PNG ของร้านวางทับ ปรับตำแหน่งเอง)
+ * ไม่สร้างใบหน้าใหม่: ชุดเป็นภาพ PNG ของร้านวางทับ หรือให้ AI ของร้านวาดชุดเฉพาะลำตัวใต้คอ (ศีรษะเป็นพิกเซลเดิม)
  */
 export function PortraitDialog() {
   const close = useApp((s) => s.closeDialog);
@@ -87,6 +88,38 @@ export function PortraitDialog() {
   const [outfitId, setOutfitId] = useState<string | null>(null);
   const [outfit, setOutfit] = useState<PortraitImage | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  // AI สวมชุด (ใช้ AI ของร้าน — ศีรษะ/ใบหน้าเป็นพิกเซลเดิม)
+  const [original, setOriginal] = useState<StoredAsset | null>(null);
+  const [aiOutfit, setAiOutfit] = useState('gown-gold');
+  const [aiExtra, setAiExtra] = useState('');
+  const [aiConsent, setAiConsent] = useState(false);
+  const aiChoices = portraitAiOutfits().filter((o) => (mode === 'graduation' ? o.category === 'gown' : mode === 'memorial' ? ['mourning', 'suit', 'thai', 'white', 'civil'].includes(o.category) : true));
+  useEffect(() => {
+    if (!aiChoices.some((o) => o.id === aiOutfit)) setAiOutfit(aiChoices[0]?.id ?? 'suit-navy');
+  }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dressWithAi = async () => {
+    const src = original ?? photo;
+    if (!src) return;
+    setBusy('AI กำลังสวมชุด (ศีรษะและใบหน้าคงเดิม)…');
+    try {
+      const r = await aiPortraitAsset(src.id, { task: 'outfit', outfitId: aiOutfit, extra: aiExtra, sendPhotosToAi: aiConsent });
+      setOriginal(src);
+      setPhoto(r.asset);
+      await chooseOutfit(null);
+      toast('success', `สวมชุดด้วย AI แล้ว — ${r.notes[0] ?? 'ตรวจผลก่อนพิมพ์'}`);
+      setBusy(null);
+      void cut(r.asset);
+    } catch (e) {
+      setBusy(null);
+      reportError(e, 'AI สวมชุดไม่สำเร็จ');
+    }
+  };
+  const revertOriginal = () => {
+    if (!original) return;
+    setPhoto(original);
+    setOriginal(null);
+    void cut(original);
+  };
 
   // ตัดคนออกจากฉากทันทีที่ได้รูป
   const cut = async (a: StoredAsset) => {
@@ -109,6 +142,7 @@ export function PortraitDialog() {
     try {
       const ext = f.type === 'image/jpeg' ? 'jpg' : f.type.split('/')[1];
       const a = await assets.addLocal(f, f instanceof File && f.name ? f.name : `${name}.${ext}`);
+      setOriginal(null);
       setPhoto(a);
       void cut(a);
     } catch (e) {
@@ -347,6 +381,34 @@ export function PortraitDialog() {
           </div>
           {!user && <p className="muted small">เข้าสู่ระบบเพื่อใช้คลังชุดกลางของร้าน (ตอนนี้เลือกไฟล์ชุดจากเครื่องได้)</p>}
 
+          <h4 className="vec-h">
+            สวมชุดด้วย AI <span className="muted small">(มีค่าใช้จ่ายตามงบ AI · ศีรษะ/ใบหน้าเดิม 100%)</span>
+          </h4>
+          <div className="row">
+            <select value={aiOutfit} onChange={(e) => setAiOutfit(e.target.value)} style={{ flex: 1 }}>
+              {aiChoices.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <input value={aiExtra} onChange={(e) => setAiExtra(e.target.value)} placeholder="รายละเอียดเพิ่ม เช่น แถบครุยสีชมพู (ไม่ต้องใส่ชื่อลูกค้า)" />
+          <label className="check">
+            <input type="checkbox" checked={aiConsent} onChange={(e) => setAiConsent(e.target.checked)} /> ยินยอมส่งรูปนี้ให้ AI
+          </label>
+          <div className="row">
+            <button className="btn" disabled={!photo || !aiConsent || !!busy || !user} onClick={() => void dressWithAi()}>
+              ✨ สวมชุดด้วย AI
+            </button>
+            {original && (
+              <button className="btn" disabled={!!busy} onClick={revertOriginal}>
+                ใช้ภาพต้นฉบับ
+              </button>
+            )}
+          </div>
+          {!user && <p className="muted small">เข้าสู่ระบบเพื่อใช้ AI ของร้าน</p>}
+
           <h4 className="vec-h">ข้อความ</h4>
           {info.lineHints.map((hint, i) => (
             <input key={`${mode}-${i}`} lang="th" value={lines[i] ?? ''} placeholder={hint} onChange={(e) => setLines((l) => l.map((x, j) => (j === i ? e.target.value : x)))} />
@@ -354,7 +416,7 @@ export function PortraitDialog() {
           <p className="muted small">ตัวหนังสือเป็นตัวอักษรจริง ใช้ตามที่พิมพ์ทุกตัว · เว้นว่างได้</p>
 
           <p className="muted small">
-            ตัดคนด้วย AI ในเครื่อง ไม่มีค่าใช้จ่าย ใบหน้าเป็นพิกเซลเดิม 100% (ไม่สร้างใบหน้าใหม่) — ยังไม่มีเปลี่ยนชุดอัตโนมัติด้วย AI: ชุดเป็นภาพของร้านวางทับ ต้องลากปรับเอง · ภาพสินค้า/สัตว์ตัดได้ไม่ดี
+            ตัดคนด้วย AI ในเครื่อง ไม่มีค่าใช้จ่าย ใบหน้าเป็นพิกเซลเดิม 100% (ไม่สร้างใบหน้าใหม่) · ชุดมี 2 แบบ: ภาพ PNG ของร้านวางทับ (ฟรี ลากปรับเอง) หรือ "สวมชุดด้วย AI" (AI วาดเฉพาะลำตัวใต้คอ แล้ววางศีรษะเดิมทับกลับ) — ตรวจรอยต่อคอเสื้อก่อนพิมพ์
           </p>
         </div>
       </div>

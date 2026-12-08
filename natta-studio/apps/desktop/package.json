@@ -1,6 +1,6 @@
 {
   "name": "@natta/desktop",
-  "version": "4.5.0",
+  "version": "4.6.0",
   "private": true,
   "type": "module",
   "description": "NATTA AI DESIGN STUDIO desktop app",
@@ -105,7 +105,8 @@
       ],
       "icon": "build/icon.icns",
       "category": "public.app-category.graphics-design",
-      "hardenedRuntime": true,
+      "hardenedRuntime": false,
+      "identity": "-",
       "artifactName": "NATTA-AI-Design-Studio-${version}-${arch}.${ext}",
       "files": [
         "!**/node_modules/onnxruntime-node/bin/napi-v6/linux/**",

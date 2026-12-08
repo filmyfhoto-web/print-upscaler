@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  UPSCALE_TUNE_OPTIONS,
+  defaultUpscaleTune,
+  type UpscaleTune,
   AI_UPSCALE_MAX_OUTPUT_MP,
   AI_UPSCALE_MAX_SCALE,
   AI_UPSCALE_MAX_TOTAL,
@@ -17,12 +20,14 @@ import {
   planPrintUpscale,
   upscaledSize,
   type PrintFit,
+  type UpscaleAutoResult,
 } from '@natta/shared';
 import { Modal, Field, NumberInput } from '../components/ui';
 import { useApp, reportError } from '../store/app';
 import { assets, type StoredAsset } from '../lib/assets';
 import { processAsset } from '../lib/imagetools';
 import { pickFile } from '../lib/platform';
+import { analyseForUpscale } from '../lib/upscale-analyse';
 
 /** ภาพใหญ่กว่านี้ AI ไม่ขยาย (ตรงกับค่าเริ่มต้นของ engine: NATTA_AI_UPSCALE_MAX_MP) */
 const AI_MAX_MP = 4;
@@ -79,6 +84,11 @@ interface Saved {
   signDpi: number;
   signStrength: number;
   signPreserve: boolean;
+  /** ตัวเลือกเก็บรายละเอียด (รูปถ่าย / ป้าย) */
+  tune: UpscaleTune;
+  signTune: UpscaleTune;
+  /** อัตโนมัติ: เลือกรูปแล้ววิเคราะห์ ตั้งค่า และขยายให้ทันที */
+  auto: boolean;
 }
 const DEFAULTS: Saved = {
   kind: 'photo',
@@ -101,6 +111,9 @@ const DEFAULTS: Saved = {
   signDpi: 100,
   signStrength: 1,
   signPreserve: false,
+  tune: defaultUpscaleTune('photo'),
+  signTune: defaultUpscaleTune('sign'),
+  auto: true,
 };
 function loadSaved(): Saved {
   try {
@@ -131,6 +144,13 @@ export function UpscaleDialog() {
   /** หลังสร้างงานพิมพ์: เปิดเครื่องมือแก้ต่อให้ทันที (ทุกอย่างเป็นเครื่องมือจริงในโปรแกรม) */
   const [next, setNext] = useState<NextStep>('none');
   const [logo, setLogo] = useState<File | null>(null);
+  /** ผลวิเคราะห์ภาพล่าสุด (โหมดอัตโนมัติ) */
+  const [autoInfo, setAutoInfo] = useState<{ photoId: string; r: UpscaleAutoResult } | null>(null);
+  /** รูปที่รอขยายอัตโนมัติ (ขยายครั้งเดียวหลังตั้งค่าเสร็จ) */
+  const [autoRunFor, setAutoRunFor] = useState<string | null>(null);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  /** ประเภทงานที่ส่งมาจาก "ทำอะไรกับภาพนี้" — ใช้กับรูปแรกเท่านั้น */
+  const forcedKind = useRef<{ assetId?: string; kind?: Kind }>({});
 
   const sign = cfg.kind === 'sign';
   const tooBigForAi = !!photo && photo.width * photo.height > AI_MAX_MP * 1e6;
@@ -163,10 +183,15 @@ export function UpscaleDialog() {
   const out = photo ? upscaledSize(photo.width, photo.height, scale) : null;
   const preserve = sign ? cfg.signPreserve : cfg.preserve;
   const strength = clampUpscaleStrength(sign ? cfg.signStrength : cfg.strength, preserve);
+  // ขอบคมแบบกราฟิกไม่ใช้กับงานที่มีใบหน้าคน (ขอบใบหน้าอาจถูกบีบสี)
+  const tuneRaw = sign ? cfg.signTune : cfg.tune;
+  const tune: UpscaleTune = { ...tuneRaw, graphic: !!tuneRaw.graphic && !preserve };
+  const tuneKey = UPSCALE_TUNE_OPTIONS.filter((o) => tune[o.id]).map((o) => o.id).join('+');
+  const setTune = (p: Partial<UpscaleTune>) => set(sign ? { signTune: { ...cfg.signTune, ...p } } : { tune: { ...cfg.tune, ...p } });
   /** ภาพที่ละเอียดพอแล้ว แต่เบลอหรือแตก — ให้ AI ปรับชัดโดยไม่เปลี่ยนขนาด */
   const sharpenOnly = !!photo && scale <= 1 && method === 'ai';
   const overOutput = !!photo && method === 'ai' && exceedsUpscaleOutput(photo.width, photo.height, scale);
-  const key = photo ? `${photo.id}|${scale}|${method}|${method === 'ai' ? strength : ''}` : '';
+  const key = photo ? `${photo.id}|${scale}|${method}|${method === 'ai' ? `${strength}|${tuneKey}` : ''}` : '';
   const current = result && result.key === key ? result.asset : null;
   const unitMm = SIGN_UNITS.find((u) => u.id === cfg.signUnit)?.mm ?? 10;
   const sizeLabel = sign
@@ -175,13 +200,33 @@ export function UpscaleDialog() {
       : SIGN_SIZES.find((p) => p.id === cfg.signSizeId)?.label
     : (PRINT_PHOTO_SIZES.find((p) => p.id === cfg.sizeId)?.label ?? `${cfg.wMm}×${cfg.hMm} มม.`);
 
-  const loadImg = (url: string, ref: React.MutableRefObject<HTMLImageElement | null>) => {
+  const loadImg = (url: string, ref: React.MutableRefObject<HTMLImageElement | null>, onLoad?: (img: HTMLImageElement) => void) => {
     const img = new Image();
     img.onload = () => {
       ref.current = img;
       setLoaded((n) => n + 1);
+      onLoad?.(img);
     };
     img.src = url;
+  };
+
+  /** วิเคราะห์ภาพในเครื่อง → ตั้งประเภทงาน/รักษาใบหน้า/ความแรง/เก็บรายละเอียด → ขยายให้ทันที */
+  const autoSetup = (a: StoredAsset, img: HTMLImageElement) => {
+    if (!cfg.auto) return;
+    try {
+      const f = forcedKind.current;
+      const r = analyseForUpscale(img, a.mime, f.assetId === a.id ? f.kind : undefined);
+      setAutoInfo({ photoId: a.id, r });
+      setCfg((c) =>
+        r.kind === 'sign'
+          ? { ...c, kind: 'sign', method: 'ai', signPreserve: r.preserve, signStrength: r.strength, signTune: { ...c.signTune, ...r.tune } }
+          : { ...c, kind: 'photo', method: 'ai', preserve: r.preserve, strength: r.strength, tune: { ...c.tune, ...r.tune } },
+      );
+      setAutoRunFor(a.id);
+    } catch (e) {
+      // วิเคราะห์ไม่ได้ (เช่น เบราว์เซอร์ไม่ให้อ่านพิกเซล) — ใช้ค่าที่ตั้งไว้เดิม ผู้ใช้กดขยายเองได้
+      console.warn('วิเคราะห์ภาพอัตโนมัติไม่สำเร็จ', e);
+    }
   };
 
   const useFile = async (f: File | Blob | undefined, name = 'ภาพ') => {
@@ -200,12 +245,15 @@ export function UpscaleDialog() {
     setResult(null);
     outRef.current = null;
     imgRef.current = null;
-    loadImg(a.url, imgRef);
+    setAutoInfo(null);
+    setAutoRunFor(null);
+    loadImg(a.url, imgRef, (img) => autoSetup(a, img));
   }
   // เปิดจาก "ทำอะไรกับภาพนี้": ภาพและประเภทงานส่งมาให้แล้ว
   const initial = useApp((s) => s.dialogProps as { assetId?: string; kind?: Kind });
   useEffect(() => {
     if (initial.kind) set({ kind: initial.kind });
+    forcedKind.current = { assetId: initial.assetId, kind: initial.kind };
     if (!initial.assetId) return;
     let alive = true;
     void assets
@@ -251,7 +299,7 @@ export function UpscaleDialog() {
     if (!photo || (scale <= 1 && !sharpenOnly) || overOutput) return;
     setWorking(sharpenOnly ? 'กำลังปรับชัดด้วย AI…' : method === 'ai' ? `กำลังขยายด้วย AI ×${scale}… (ภาพใหญ่อาจใช้เวลาหลายนาที)` : `กำลังขยาย ×${scale}…`);
     try {
-      const ops = method === 'ai' ? [{ op: 'upscaleAi' as const, scale, strength }] : [{ op: 'upscale' as const, factor: scale }];
+      const ops = method === 'ai' ? [{ op: 'upscaleAi' as const, scale, strength, tune }] : [{ op: 'upscale' as const, factor: scale }];
       const a = await processAsset(photo.id, ops, `${photo.name.replace(/\.[^.]+$/, '')}-${sharpenOnly ? 'ปรับชัด' : `ขยาย×${scale}`}.png`);
       setResult({ asset: a, key });
       outRef.current = null;
@@ -263,6 +311,15 @@ export function UpscaleDialog() {
       setWorking(null);
     }
   };
+
+  // โหมดอัตโนมัติ: ตั้งค่าเสร็จ (key ใหม่แล้ว) → ขยายครั้งเดียว · ภาพละเอียดพอแล้วไม่ต้องขยาย
+  useEffect(() => {
+    if (!autoRunFor || !photo || autoRunFor !== photo.id || working) return;
+    setAutoRunFor(null);
+    if (current || scale <= 1 || overOutput) return;
+    void run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoRunFor, photo, working, key]);
 
   // ----- ภาพเทียบก่อน/หลัง -----
   useEffect(() => {
@@ -468,6 +525,13 @@ export function UpscaleDialog() {
               </button>
               <b>หรือลากภาพมาวาง · วางจากคลิปบอร์ดด้วย Ctrl+V</b>
               <p className="muted small">JPG, PNG, WebP ไม่เกิน {MAX_FILE_MB} MB</p>
+              <button
+                className="btn"
+                title="ตั้งค่าครั้งเดียว ขยาย/ปรับชัดทุกภาพในเครื่อง แล้วบันทึกลงโฟลเดอร์ (แอปเดสก์ท็อป) หรือดาวน์โหลด ZIP (เว็บ)"
+                onClick={() => useApp.getState().openDialog('batch', { preset: { enlarge: 'x2', aiStrength: strength } })}
+              >
+                มีหลายภาพ? ขยายหลายภาพพร้อมกัน
+              </button>
               <p className="muted small">
                 {sign ? 'ภาพ/โลโก้/ป้ายเก่าความละเอียดต่ำ เช่น ภาพจากไลน์ ภาพถ่ายป้ายเดิม ไฟล์ JPG ที่แตก' : 'รูปความละเอียดต่ำที่ต้องการพิมพ์ใหญ่ เช่น รูปจากมือถือ/ไลน์ รูปสแกนเก่า'}
               </p>
@@ -476,6 +540,29 @@ export function UpscaleDialog() {
         </div>
 
         <div className="idphoto-side">
+          <div className={`auto-box${cfg.auto ? ' on' : ''}`}>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={cfg.auto}
+                onChange={(e) => {
+                  set({ auto: e.target.checked });
+                  if (e.target.checked && photo && imgRef.current && !working) autoSetup(photo, imgRef.current);
+                }}
+              />
+              <b>อัตโนมัติ</b>
+              <span className="muted small">— เลือกรูปแล้วระบบดูภาพ ตั้งค่า และขยายให้ทันที</span>
+            </label>
+            {cfg.auto && autoInfo && photo && autoInfo.photoId === photo.id && (
+              <ul className="auto-reasons">
+                {autoInfo.r.reasons.map((t) => (
+                  <li key={t}>{t}</li>
+                ))}
+                <li>ความแรง AI {Math.round(autoInfo.r.strength * 100)}%</li>
+              </ul>
+            )}
+            {cfg.auto && <p className="muted small">วิเคราะห์ในเครื่อง ไม่ส่งรูปออกไป · ตั้งไม่ตรงใจ เปลี่ยนประเภทงาน/ตัวเลือกด้านล่างแล้วกด "ขยายภาพ" ใหม่</p>}
+          </div>
           <Field label="ประเภทงาน">
             <div className="seg pills">
               <button className={!sign ? 'on' : ''} onClick={() => set({ kind: 'photo' })}>
@@ -699,6 +786,13 @@ export function UpscaleDialog() {
             </div>
           )}
 
+          {cfg.auto && !showAdvanced && (
+            <button className="btn link" onClick={() => setShowAdvanced(true)}>
+              ปรับละเอียดเอง (วิธีขยาย · รักษาใบหน้า · ความแรง AI · เก็บรายละเอียด) ▾
+            </button>
+          )}
+          {(!cfg.auto || showAdvanced) && (
+          <>
           {!signSharpen && (
           <Field label="วิธีขยาย">
             <div className="seg pills">
@@ -738,6 +832,19 @@ export function UpscaleDialog() {
                   onChange={(e) => set(sign ? { signStrength: Number(e.target.value) / 100 } : { strength: Number(e.target.value) / 100 })}
                 />
               </Field>
+              <Field label="เก็บรายละเอียด" hint="ทำในเครื่องทั้งหมด ไม่ส่งรูปออกไป · เปลี่ยนแล้วกดขยายใหม่เพื่อเทียบ">
+                <div className="tune-grid">
+                  {UPSCALE_TUNE_OPTIONS.map((o) => {
+                    const lockedOff = o.id === 'graphic' && preserve;
+                    return (
+                      <label key={o.id} className={`check tune ${tune[o.id] ? 'on' : ''}`} title={lockedOff ? 'ปิดอัตโนมัติเมื่อติ๊ก "รักษาใบหน้าเดิม" — ขอบใบหน้าอาจถูกบีบสี' : o.hint}>
+                        <input type="checkbox" checked={!!tune[o.id]} disabled={lockedOff} onChange={(e) => setTune({ [o.id]: e.target.checked })} />
+                        <span>{o.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </Field>
               {sign && (
                 <p className="warn-text small">
                   ตัวหนังสือเล็กที่อ่านไม่ออกในภาพเดิม AI อาจเดาเป็นตัวอื่น — หลังสร้างงาน เลือกรูปแล้วกด "Aa แทนข้อความในภาพด้วยตัวอักษรจริง" ระบบอ่านข้อความให้ ตรวจแล้ววางเป็นตัวอักษรจริง คมทุกขนาดและถูกต้องทุกตัว
@@ -747,6 +854,8 @@ export function UpscaleDialog() {
             </>
           )}
           {method === 'lanczos' && <p className="muted small">ขยายแบบคำนวณ ไม่สร้างรายละเอียดใหม่ ใบหน้าไม่เปลี่ยน แต่ภาพจะนุ่ม/เบลอเมื่อขยายมาก</p>}
+          </>
+          )}
         </div>
       </div>
     </Modal>

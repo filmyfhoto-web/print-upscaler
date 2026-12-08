@@ -62,8 +62,9 @@ describe('photo lab options & tasks', () => {
 
   it('local ops only include real non-generative processing; AI-only choices are listed honestly', () => {
     const s = { ...applyTask(PHOTO_LAB_DEFAULTS, 'restore'), face: ['lockFace', 'faceLight', 'smoothSkin'], outfit: 'suit-navy', restore: ['denoise', 'scratches', 'faded', 'levels', 'sharpen', 'colorize', 'keepFace'] };
-    expect(photoLabLocalOps(s).map((o) => o.op)).toEqual(['removeDust', 'denoise', 'autoLevels', 'whiteBalance', 'adjust', 'adjust', 'sharpen']);
-    expect(aiOnlySelections(s)).toEqual(['ปรับผิวเนียนใสธรรมชาติ', 'ปรับภาพขาวดำเป็นภาพสี', 'เปลี่ยนเป็นสูทกรมท่า']);
+    // ผิวเนียน = ฟิลเตอร์ในเครื่องเฉพาะโทนผิว (ไม่ใช้ AI ไม่สร้างหน้าใหม่)
+    expect(photoLabLocalOps(s).map((o) => o.op)).toEqual(['removeDust', 'denoise', 'autoLevels', 'whiteBalance', 'adjust', 'adjust', 'smoothSkin', 'sharpen']);
+    expect(aiOnlySelections(s)).toEqual(['ปรับภาพขาวดำเป็นภาพสี', 'เปลี่ยนเป็นสูทกรมท่า']);
     expect(needsCutout(s)).toBe(false);
     expect(needsCutout(applyTask(PHOTO_LAB_DEFAULTS, 'idcard'))).toBe(true);
   });

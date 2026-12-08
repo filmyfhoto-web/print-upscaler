@@ -29,7 +29,9 @@ import {
   type Fill,
   type LabOption,
   type PhotoLabSettings,
+  type PortraitAiTask,
 } from '@natta/shared';
+import { aiPortraitBlob } from '../lib/imagetools';
 import { Modal } from '../components/ui';
 import { useApp, reportError } from '../store/app';
 import { api } from '../lib/api';
@@ -167,6 +169,8 @@ export function PhotoLab() {
   const [exportFmt, setExportFmt] = useState<'jpg' | 'png' | 'pdf'>('jpg');
   const [dragOver, setDragOver] = useState(false);
   const [restored, setRestored] = useState(false);
+  const [aiConsent, setAiConsent] = useState(false);
+  const [aiBusy, setAiBusy] = useState('');
   const stopRef = useRef(false);
   const itemsRef = useRef(items);
   itemsRef.current = items;
@@ -592,6 +596,43 @@ export function PhotoLab() {
   };
   attachAiRef.current = (f) => void attachAi(f);
 
+  // ───── AI ในโปรแกรม (ใช้ API Key ของร้านที่เซิร์ฟเวอร์) — ใบหน้าเป็นพิกเซลเดิมเสมอ ─────
+  const customOutfitId = s.outfit.startsWith('custom:') ? s.outfit.slice(7) : null;
+  const builtinOutfit = !customOutfitId && s.outfit !== 'keep' ? s.outfit : null;
+  const inAppTasks: Array<{ task: PortraitAiTask; label: string }> = [
+    ...(s.restore.includes('colorize') ? [{ task: 'colorize' as const, label: 'ลงสีภาพขาวดำ' }] : []),
+    ...((builtinOutfit || (selectedOutfit && !selectedOutfit.hasAlpha)) ? [{ task: 'outfit' as const, label: `เปลี่ยนเป็น${selectedOutfit?.label ?? OUTFIT_TEMPLATES.find((o) => o.id === builtinOutfit)?.label ?? 'ชุดที่เลือก'}` }] : []),
+  ];
+  const runInAppAi = async () => {
+    if (!active) return toast('info', 'เลือกภาพก่อน');
+    if (!aiConsent) return toast('info', 'ติ๊ก "ยินยอมส่งรูปนี้ให้ AI" ก่อน');
+    const notes: string[] = [];
+    try {
+      let work: Blob = active.blob;
+      for (const t of inAppTasks) {
+        setAiBusy(`AI กำลัง${t.label}…`);
+        const r = await aiPortraitBlob(work, active.name, {
+          task: t.task,
+          outfitId: t.task === 'outfit' ? builtinOutfit ?? selectedOutfit?.templateId ?? undefined : undefined,
+          outfitBlob: t.task === 'outfit' && selectedOutfit && !selectedOutfit.hasAlpha ? selectedOutfit.blob : null,
+          extra: t.task === 'outfit' && selectedOutfit && !selectedOutfit.hasAlpha ? `ชุดจริงของร้าน: ${selectedOutfit.label}` : undefined,
+          sendPhotosToAi: true,
+        });
+        work = r.blob;
+        notes.push(...r.notes);
+      }
+      if (active.aiUrl) URL.revokeObjectURL(active.aiUrl);
+      patch(active.id, { aiBlob: work, aiUrl: URL.createObjectURL(work), useAi: true, status: 'idle', result: undefined });
+      await labDb.putItem({ id: active.id, name: active.name, blob: active.blob, aiBlob: work, addedAt: Date.now() });
+      setView('ai');
+      toast('success', `AI ทำเสร็จแล้ว — ${notes[0] ?? 'ตรวจผลเทียบต้นฉบับก่อนใช้'} · กด "ประมวลผลภาพ" เพื่อใส่ฉาก/กรอบ/ขนาดต่อ`);
+    } catch (e) {
+      reportError(e, 'AI ทำไม่สำเร็จ');
+    } finally {
+      setAiBusy('');
+    }
+  };
+
   // ───── ข้อมูลที่แสดง ─────
   const aiOnly = useMemo(() => [...aiOnlySelections(s), ...(selectedOutfit && !selectedOutfit.hasAlpha ? [`เปลี่ยนเป็นชุดจริง "${selectedOutfit.label}"`] : [])], [s, selectedOutfit]);
   const outPx = { w: labPx(s.size.widthMm, s.dpi), h: labPx(s.size.heightMm, s.dpi) };
@@ -722,7 +763,7 @@ export function PhotoLab() {
                   ['before', 'ต้นฉบับ', !!active],
                   ['after', 'ผลลัพธ์', !!active?.result],
                   ['compare', 'ก่อน / หลัง', !!active?.result || !!active?.aiUrl],
-                  ['ai', 'ผล ChatGPT', !!active?.aiUrl],
+                  ['ai', 'ผล AI', !!active?.aiUrl],
                 ] as Array<[View, string, boolean]>
               ).map(([v, l, en]) => (
                 <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'on' : ''} disabled={!en} onClick={() => setView(v)}>
@@ -777,13 +818,13 @@ export function PhotoLab() {
                 </figure>
                 <figure>
                   <img src={active.result?.preview ?? active.aiUrl ?? active.url} alt="ผลลัพธ์" />
-                  <figcaption>{active.result ? 'ผลลัพธ์' : 'ผล ChatGPT — ตรวจใบหน้าก่อนใช้'}</figcaption>
+                  <figcaption>{active.result ? 'ผลลัพธ์' : 'ผล AI — ตรวจก่อนใช้'}</figcaption>
                 </figure>
               </div>
             ) : (
               <div className="pl-canvas">
                 {shownUrl && <img src={shownUrl} alt={view === 'after' ? 'ผลลัพธ์' : view === 'ai' ? 'ผลจาก ChatGPT' : 'ต้นฉบับ'} style={imgStyle} onLoad={(e) => setShownNat({ w: e.currentTarget.naturalWidth || 1, h: e.currentTarget.naturalHeight || 1 })} draggable={false} className={view === 'after' && transparent ? 'checker' : ''} />}
-                {view === 'ai' && <div className="pl-stage-note warn">ภาพจาก ChatGPT — AI อาจเปลี่ยนใบหน้า/ตัวอักษร ตรวจเทียบต้นฉบับก่อนใช้ทุกครั้ง</div>}
+                {view === 'ai' && <div className="pl-stage-note warn">ภาพจาก AI — ตรวจเทียบต้นฉบับก่อนใช้ทุกครั้ง (AI ในโปรแกรมคงศีรษะเดิม · ภาพจาก ChatGPT อาจเปลี่ยนใบหน้า)</div>}
                 {view === 'after' && transparent && <div className="pl-stage-note">ตัวอย่างแสดงบนพื้นขาว — ส่งออก PNG จะเป็นพื้นโปร่งใส</div>}
                 {active.status === 'working' && <div className="pl-working">{active.message ?? 'กำลังประมวลผล…'}</div>}
               </div>
@@ -868,9 +909,21 @@ export function PhotoLab() {
               </span>
             </button>
           </div>
+          {inAppTasks.length > 0 && (
+            <div className="pl-inapp">
+              <label className="pl-switch">
+                <input type="checkbox" checked={aiConsent} onChange={(e) => setAiConsent(e.target.checked)} />
+                ยินยอมส่งรูปนี้ให้ AI ของร้าน (มีค่าใช้จ่ายตามงบ AI) — ศีรษะ/ใบหน้าเป็นพิกเซลเดิม ไม่สร้างหน้าใหม่
+              </label>
+              <button className="pl-btn primary" disabled={!active || !aiConsent || !!aiBusy || batchRunning} onClick={() => void runInAppAi()}>
+                <Icon d={I.sparkle} size={16} /> {aiBusy || `ทำด้วย AI ในโปรแกรม: ${inAppTasks.map((t) => t.label).join(' + ')}`}
+              </button>
+            </div>
+          )}
           {aiOnly.length > 0 && (
             <p className="pl-honest">
-              <b>ทำในเครื่องไม่ได้ (อยู่ในบรีฟ AI):</b> {aiOnly.join(' · ')} — "ประมวลผลภาพ" จะไม่แก้ส่วนนี้ ใช้ "สร้างบรีฟ AI" แล้วแนบผลกลับมา
+              <b>ทำในเครื่องไม่ได้:</b> {aiOnly.join(' · ')} — "ประมวลผลภาพ" จะไม่แก้ส่วนนี้
+              {inAppTasks.length > 0 ? ' · ชุดและการลงสีใช้ "ทำด้วย AI ในโปรแกรม" ได้ ส่วนอื่นใช้ "สร้างบรีฟ AI"' : ' ใช้ "สร้างบรีฟ AI" แล้วแนบผลกลับมา'}
             </p>
           )}
           {active?.result && (

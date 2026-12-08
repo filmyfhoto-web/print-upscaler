@@ -31,7 +31,7 @@ export interface LabOption {
 
 export const FACE_OPTIONS: LabOption[] = [
   { id: 'lockFace', label: 'ล็อกเอกลักษณ์ใบหน้าเดิม', how: 'rule', brief: 'รักษาเอกลักษณ์ใบหน้าเดิม 100%: รูปหน้า ตา คิ้ว จมูก ปาก หู ไฝ และสีผิวต้องเหมือนต้นฉบับ ห้ามสร้างใบหน้าใหม่', note: 'บังคับใช้เสมอ ปิดไม่ได้' },
-  { id: 'smoothSkin', label: 'ปรับผิวเนียนใสธรรมชาติ', how: 'ai', brief: 'ปรับผิวให้เนียนใสแบบธรรมชาติ ยังเห็นรูขุมขนและรายละเอียดผิว ไม่เนียนจนเหมือนพลาสติก' },
+  { id: 'smoothSkin', label: 'ปรับผิวเนียนใสธรรมชาติ', how: 'local', brief: 'ปรับผิวให้เนียนใสแบบธรรมชาติ ยังเห็นรูขุมขนและรายละเอียดผิว ไม่เนียนจนเหมือนพลาสติก', note: 'ในเครื่อง: ฟิลเตอร์ผิวเนียนเฉพาะโทนผิว (ไม่ใช้ AI ไม่สร้างหน้าใหม่) · ลบสิว/แต่งหน้าต้องใช้บรีฟ AI' },
   { id: 'blemish', label: 'ลบสิวและรอยดำ', how: 'ai', brief: 'ลบสิว รอยดำ และรอยแผลชั่วคราว (คงไฝและลักษณะถาวรของใบหน้า)' },
   { id: 'faceLight', label: 'ปรับแสงบนใบหน้า', how: 'local', brief: 'ปรับแสงบนใบหน้าให้สว่างสม่ำเสมอ ลดเงาใต้ตาและเงาแข็ง', note: 'ในเครื่อง: ปรับความสว่าง/คอนทราสต์ทั้งภาพ · แสงเฉพาะหน้าต้องใช้ AI' },
   { id: 'makeup', label: 'แต่งหน้าเล็กน้อย', how: 'ai', brief: 'แต่งหน้าเล็กน้อยแบบธรรมชาติ โทนสุภาพ' },
@@ -373,6 +373,7 @@ export function photoLabLocalOps(s: PhotoLabSettings): ImageProcessOp[] {
   if (r.has('levels')) ops.push({ op: 'autoLevels' });
   if (r.has('faded')) ops.push({ op: 'whiteBalance', strength: 0.8 }, { op: 'adjust', saturation: 1.12 });
   if (s.face.includes('faceLight')) ops.push({ op: 'adjust', brightness: 1.06, gamma: 1.08 });
+  if (s.face.includes('smoothSkin')) ops.push({ op: 'smoothSkin', strength: 0.6 });
   if (r.has('sharpen')) ops.push({ op: 'sharpen', sigma: 1, amount: 1 });
   return ops;
 }

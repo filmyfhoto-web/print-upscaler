@@ -1,8 +1,8 @@
 import sharp from 'sharp';
 import { removeBackgroundAi } from './matting';
-import { upscaleAi, UPSCALE_MAX_TOTAL } from './superres';
+import { upscaleAi, UPSCALE_MAX_TOTAL, type UpscaleAiOptions } from './superres';
 import { eraseRegions } from './textregion';
-import { removeDust, whiteBalance } from './restore';
+import { removeDust, smoothSkin, whiteBalance } from './restore';
 
 /**
  * การปรับแต่งภาพ (ทำในเครื่อง/เซิร์ฟเวอร์ ไม่ส่งภาพออกภายนอก)
@@ -17,7 +17,7 @@ export type ImageOp =
   | { op: 'autoLevels' }
   | { op: 'upscale'; factor: number }
   /** ขยายด้วย AI (Real-ESRGAN ในเครื่อง ×4 แล้ว Lanczos ต่อ) scale 1–16 (1 = ปรับชัดไม่ขยาย), strength 0–1 ผสมกับ Lanczos */
-  | { op: 'upscaleAi'; scale: number; strength?: number }
+  | { op: 'upscaleAi'; scale: number; strength?: number; tune?: UpscaleAiOptions['tune'] }
   /** ลบพื้นที่ (เช่น ข้อความเดิม) โดยระบายจากพื้นรอบ ๆ — พิกัดพิกเซลของภาพ */
   | { op: 'eraseRegions'; rects: Array<{ x: number; y: number; width: number; height: number }> }
   | { op: 'removeBackgroundColor'; tolerance?: number; feather?: number }
@@ -27,6 +27,8 @@ export type ImageOp =
   | { op: 'removeDust'; strength?: 1 | 2 | 3; scratches?: boolean }
   /** แก้ภาพซีด/อมสี (gray-world) strength 0–1 */
   | { op: 'whiteBalance'; strength?: number }
+  /** ปรับผิวเนียน (ฟิลเตอร์ในเครื่อง ไม่ใช้ AI) strength 0–1 */
+  | { op: 'smoothSkin'; strength?: number }
   | { op: 'extendCanvas'; top: number; right: number; bottom: number; left: number; mode: 'mirror' | 'edge' | 'blur' | 'color'; color?: string };
 
 export const MAX_OUTPUT_PIXELS = 400_000_000;
@@ -84,7 +86,7 @@ async function applyOne(buf: Buffer, op: ImageOp): Promise<Buffer> {
       const m = await img.metadata();
       const s = clamp(op.scale, 1, UPSCALE_MAX_TOTAL);
       if ((m.width ?? 0) * s * (m.height ?? 0) * s > MAX_OUTPUT_PIXELS) throw new Error('ขนาดหลังขยายใหญ่เกินไป');
-      return upscaleAi(buf, { scale: s, strength: op.strength });
+      return upscaleAi(buf, { scale: s, strength: op.strength, tune: op.tune });
     }
     case 'eraseRegions':
       return eraseRegions(buf, op.rects.slice(0, 200));
@@ -94,6 +96,8 @@ async function applyOne(buf: Buffer, op: ImageOp): Promise<Buffer> {
       return (await removeDust(buf, { strength: op.strength, scratches: op.scratches })).data;
     case 'whiteBalance':
       return whiteBalance(buf, op.strength ?? 1);
+    case 'smoothSkin':
+      return smoothSkin(buf, op.strength ?? 0.6);
     case 'removeBackgroundColor':
       return removeBackgroundByEdgeFlood(buf, op.tolerance ?? 32, op.feather ?? 1.2);
     case 'extendCanvas': {

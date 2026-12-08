@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CHATGPT_URL, layerEditPrompt, signElementPrompt, type ImageLayer, type Layer, type LayerEditKind } from '@natta/shared';
+import { CHATGPT_URL, layerEditPrompt, pickBackgroundTarget, signElementPrompt, type ImageLayer, type LayerEditKind } from '@natta/shared';
 import { useEditor } from '../hooks';
 import { useApp, reportError } from '../store/app';
 import { api } from '../lib/api';
@@ -24,10 +24,6 @@ const CHIPS: Record<Tab, string[]> = {
   text: ['ทำให้หัวเรื่องเด่นและใหญ่ขึ้น', 'จัดให้อ่านง่ายจากระยะไกล', 'โทนสีให้เข้ากับฉากหลัง'],
 };
 
-function findBackground(layers: Layer[]): ImageLayer | null {
-  return (layers.find((l) => l.type === 'image' && l.role === 'background' && l.visible) as ImageLayer | undefined) ?? null;
-}
-
 export function AiLayerBar() {
   const { ed } = useEditor();
   const toast = useApp((s) => s.toast);
@@ -44,7 +40,10 @@ export function AiLayerBar() {
   const doc = ed.getDocument();
   const sel = ed.selectedLayer();
   const selImage = sel?.type === 'image' ? sel : null;
-  const target: ImageLayer | null = tab === 'background' ? (selImage?.role === 'background' ? selImage : findBackground(doc.layers)) : tab === 'element' ? (selImage && selImage.role !== 'background' ? selImage : null) : null;
+  // พื้นหลัง: เลเยอร์พื้นหลังจริง → ภาพที่คลุมหน้างาน (เช่นภาพป้ายทั้งใบที่วางเข้ามา) → ภาพที่เลือกอยู่
+  const bgPick = pickBackgroundTarget(doc.layers, doc.size.widthMm, doc.size.heightMm, sel);
+  const target: ImageLayer | null = tab === 'background' ? (bgPick?.layer ?? null) : tab === 'element' ? (selImage && selImage.role !== 'background' ? selImage : null) : null;
+  const flatImage = tab === 'background' && !!bgPick && bgPick.via !== 'role';
   const selTexts = ed.selectedIds().filter((id) => doc.layers.find((l) => l.id === id)?.type === 'text');
   const imageReady = !!status?.imageProvider.configured;
   const layoutReady = !!(status?.layout?.configured ?? status?.claude.configured);
@@ -194,10 +193,10 @@ export function AiLayerBar() {
               ? `ข้อความที่เลือก ${selTexts.length} ชิ้น`
               : 'เลือกข้อความบนงานก่อน'
             : target
-              ? `ปรับ: ${target.name || 'ภาพ'}`
+              ? `ปรับ: ${target.name || 'ภาพ'}${bgPick?.via === 'cover' && tab === 'background' ? ' (ภาพเต็มหน้างาน)' : ''}`
               : tab === 'element'
-                ? 'เลือกภาพบนงาน หรือสร้างใหม่'
-                : 'ยังไม่มีพื้นหลัง — สร้างใหม่ได้'}
+                ? 'คลิกเลือกภาพบนงาน หรือสร้างใหม่'
+                : 'ยังไม่มีภาพพื้นหลัง — คลิกเลือกภาพบนงาน หรือสร้างใหม่'}
         </span>
         {left !== null && aiOk && <span className="ailb-budget">งบวันนี้เหลือ ${left.toFixed(2)}</span>}
         <button className="ailb-x" title="ย่อแถบ" onClick={() => setOpen(false)}>
@@ -251,7 +250,36 @@ export function AiLayerBar() {
           </button>
         </div>
       )}
-      {protectedPhoto && <div className="ailb-note warn">ภาพนี้ตั้ง "รักษาภาพบุคคลต้นฉบับ" — AI ไม่วาดใหม่ (ใช้เครื่องมือปรับภาพแบบไม่ใช้ AI ในแผงขวาแทน)</div>}
+      {!busy && !protectedPhoto && (tab === 'text' ? !selTexts.length : !target) && (
+        <div className="ailb-note">
+          {tab === 'text'
+            ? 'ปุ่ม "ให้ AI ปรับ" ใช้ได้เมื่อเลือกเลเยอร์ข้อความบนงาน (คลิก หรือ Shift+คลิกหลายชิ้น)'
+            : tab === 'element'
+              ? 'ปุ่ม "ให้ AI ปรับ" และ "ส่งไปปรับที่ ChatGPT" ใช้ได้เมื่อคลิกเลือกภาพบนงานก่อน — หรือกด "สร้างองค์ประกอบใหม่"'
+              : 'งานนี้ยังไม่มีภาพพื้นหลัง — คลิกเลือกภาพบนงานก่อน หรือกด "สร้างพื้นหลังใหม่"'}
+        </div>
+      )}
+      {flatImage && !protectedPhoto && (
+        <div className="ailb-note warn">
+          ภาพนี้ไม่ได้แยกเลเยอร์ — ถ้ามีตัวหนังสืออยู่ในภาพ AI จะวาดใหม่ทั้งภาพและตัวหนังสือไทยมักเพี้ยน/หายได้ แนะนำใช้ "แก้ข้อความในภาพ" แยกตัวหนังสือเป็นเลเยอร์จริงก่อน แล้วค่อยปรับพื้นหลัง (Ctrl+Z ย้อนได้เสมอ)
+        </div>
+      )}
+      {protectedPhoto && target && (
+        <div className="ailb-note warn">
+          ภาพนี้ตั้ง "รักษาภาพบุคคลต้นฉบับ" (ภาพที่วางเข้ามาจะตั้งให้อัตโนมัติ) — AI จึงไม่วาดใหม่ ·{' '}
+          <button
+            className="linklike"
+            title="ใช้กับภาพกราฟิก/ป้าย/การ์ตูนที่ไม่มีใบหน้าคนจริงเท่านั้น"
+            onClick={() => {
+              ed.select([target.id]);
+              ed.updateImage({ preserveOriginal: false });
+              toast('info', 'ปิด "รักษาภาพบุคคลต้นฉบับ" ของภาพนี้แล้ว — AI ปรับได้ (เปิดคืนได้ที่แผงขวา)');
+            }}
+          >
+            ภาพนี้ไม่มีใบหน้าคนจริง — อนุญาตให้ AI ปรับ
+          </button>
+        </div>
+      )}
       {!user ? (
         <div className="ailb-note">เข้าสู่ระบบเซิร์ฟเวอร์ของร้านเพื่อใช้ AI ในโปรแกรม — หรือใช้ "ส่งไปปรับที่ ChatGPT" ได้ฟรี</div>
       ) : status && !aiOk ? (

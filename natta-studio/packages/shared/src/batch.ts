@@ -16,6 +16,8 @@ export interface BatchSettings {
   enlarge: BatchEnlarge;
   /** ความแรงของ AI 0–1 */
   aiStrength: number;
+  /** ปรับผิวหน้าให้เนียน (ในเครื่อง ไม่ใช้ AI สร้างหน้าใหม่) */
+  skinSmooth: boolean;
   removeBg: BatchRemoveBg;
   /** ย่อให้ด้านยาวไม่เกินนี้ (px) 0 = ไม่ย่อ */
   maxSide: number;
@@ -31,6 +33,7 @@ export const BATCH_DEFAULTS: BatchSettings = {
   denoise: 0,
   enlarge: 'none',
   aiStrength: 1,
+  skinSmooth: false,
   removeBg: 'none',
   maxSide: 0,
   format: 'png',
@@ -49,6 +52,8 @@ export function batchOps(s: BatchSettings): ImageProcessOp[] {
   const strength = Math.min(1, Math.max(0, s.aiStrength));
   if (s.enlarge === 'sharpen') ops.push({ op: 'upscaleAi', scale: 1, strength });
   else if (s.enlarge === 'x2' || s.enlarge === 'x4') ops.push({ op: 'upscaleAi', scale: s.enlarge === 'x2' ? 2 : 4, strength });
+  // หลังขยาย: ทำที่ความละเอียดสุดท้าย — ผสมเฉพาะบริเวณโทนผิว ไม่สร้างใบหน้าใหม่
+  if (s.skinSmooth) ops.push({ op: 'smoothSkin', strength: 0.5 });
   if (s.removeBg === 'ai') ops.push({ op: 'removeBackgroundAi' });
   else if (s.removeBg === 'color') ops.push({ op: 'removeBackgroundColor', tolerance: 40, feather: 1 });
   return ops;

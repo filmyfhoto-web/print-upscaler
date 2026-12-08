@@ -1,4 +1,5 @@
 import { connectionErrorMessage, serverReachable } from './net-error';
+import { outdatedServerMessage, type PortraitAiTask, type ServerHealth } from '@natta/shared';
 import type {
   TextRegionInfo,
   VectorizeOutput,
@@ -60,6 +61,7 @@ class ApiClient {
   onUnauthorized: (() => void) | null = null;
 
   setBaseUrl(url: string) {
+    this.healthCache = null;
     this.baseUrl = url.replace(/\/+$/, '');
     localStorage.setItem(LS_URL, this.baseUrl);
   }
@@ -90,9 +92,36 @@ class ApiClient {
         this.setToken('');
         this.onUnauthorized?.();
       }
+      if (res.status === 404 && path !== '/health') {
+        // route ไม่มีบนเซิร์ฟเวอร์ → ส่วนใหญ่เพราะหน้าจอใหม่กว่าเซิร์ฟเวอร์ API (ยังไม่ได้ Deploy)
+        const outdated = await this.outdatedMessage();
+        if (outdated) throw new ApiError(404, outdated, 'server_outdated');
+      }
       throw new ApiError(res.status, body.error ?? `เซิร์ฟเวอร์ตอบกลับ ${res.status}`, body.code);
     }
     return res;
+  }
+
+  private healthCache: { at: number; value: ServerHealth | null } | null = null;
+
+  /** สถานะเซิร์ฟเวอร์ (เก็บไว้ 60 วินาที) — null ถ้าติดต่อไม่ได้ */
+  async serverHealth(force = false): Promise<ServerHealth | null> {
+    if (!force && this.healthCache && Date.now() - this.healthCache.at < 60_000) return this.healthCache.value;
+    let value: ServerHealth | null = null;
+    try {
+      const res = await fetch(`${this.baseUrl}/api/health`, { cache: 'no-store' });
+      value = (await res.json()) as ServerHealth;
+    } catch {
+      value = null;
+    }
+    this.healthCache = { at: Date.now(), value };
+    return value;
+  }
+
+  /** ข้อความเตือนเมื่อเซิร์ฟเวอร์เก่ากว่าหน้าจอ (null = ปกติหรือติดต่อไม่ได้) */
+  async outdatedMessage(force = false): Promise<string | null> {
+    const h = await this.serverHealth(force);
+    return h ? outdatedServerMessage(h) : null;
   }
 
   private async json<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
@@ -110,7 +139,7 @@ class ApiClient {
   }
 
   health() {
-    return this.json<{ ok: boolean; version: string }>('/health');
+    return this.json<ServerHealth>('/health');
   }
 
   async login(username: string, password: string): Promise<LoginResponse> {
@@ -250,6 +279,11 @@ class ApiClient {
   // ----- AI -----
   aiStatus() {
     return this.json<AiStatus>('/ai/status');
+  }
+
+  /** แต่งภาพบุคคลด้วย AI (เปลี่ยนชุด/ลงสี/ตัดสิ่งของ) — ใบหน้าเป็นพิกเซลเดิมเสมอ ต้องยืนยันส่งรูปทุกครั้ง */
+  aiPortrait(body: { assetId: string; task: PortraitAiTask; outfitId?: string; outfitAssetId?: string; extra?: string; subject?: string; sendPhotosToAi: boolean }) {
+    return this.json<{ asset: AssetInfo; notes: string[] }>('/ai/portrait', 'POST', body);
   }
 
   aiDesign(req: AiDesignRequest) {

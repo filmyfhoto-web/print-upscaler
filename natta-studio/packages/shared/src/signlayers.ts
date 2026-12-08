@@ -609,3 +609,33 @@ export function centerCropBox(w: number, h: number, targetAspect: number): { lef
   const height = Math.max(1, Math.min(h, Math.round(w / targetAspect)));
   return { left: 0, top: Math.floor((h - height) / 2), width: w, height };
 }
+
+/** สัดส่วนพื้นที่หน้างานที่ภาพนี้ปกคลุม (0–1, ไม่คิดการหมุน) */
+export function pageCoverage(l: Pick<Layer, 'x' | 'y' | 'width' | 'height'>, pageW: number, pageH: number): number {
+  if (!(pageW > 0) || !(pageH > 0)) return 0;
+  const w = Math.max(0, Math.min(l.x + l.width, pageW) - Math.max(l.x, 0));
+  const h = Math.max(0, Math.min(l.y + l.height, pageH) - Math.max(l.y, 0));
+  return (w * h) / (pageW * pageH);
+}
+
+export interface LayerEditTarget {
+  layer: ImageLayer;
+  /** เหตุที่เลือกภาพนี้ — 'role' = เลเยอร์พื้นหลังจริง, 'cover' = ภาพใหญ่ที่คลุมหน้างาน, 'selected' = ภาพที่เลือกอยู่ */
+  via: 'role' | 'cover' | 'selected';
+}
+
+/**
+ * หาภาพที่จะให้ AI ปรับ "พื้นหลัง":
+ * เลือกพื้นหลังจริงที่เลือกอยู่ → เลเยอร์ role=background → ภาพที่คลุมหน้างาน ≥60% (ล่างสุดก่อน — เช่นภาพป้ายทั้งใบที่วางเข้ามา) → ภาพที่เลือกอยู่
+ * (เดิมรับเฉพาะ role=background ทำให้ภาพที่วางเข้ามาเองขึ้น "ยังไม่มีพื้นหลัง" และปุ่มกดไม่ได้)
+ */
+export function pickBackgroundTarget(layers: Layer[], pageW: number, pageH: number, selected: Layer | null): LayerEditTarget | null {
+  const sel = selected?.type === 'image' && selected.visible ? selected : null;
+  if (sel?.role === 'background') return { layer: sel, via: 'role' };
+  const images = layers.filter((l): l is ImageLayer => l.type === 'image' && l.visible);
+  const bg = images.find((l) => l.role === 'background');
+  if (bg) return { layer: bg, via: 'role' };
+  const cover = images.find((l) => pageCoverage(l, pageW, pageH) >= 0.6);
+  if (cover) return { layer: cover, via: 'cover' };
+  return sel ? { layer: sel, via: 'selected' } : null;
+}

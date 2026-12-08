@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import type { Layer, TextLayer, ShapeLayer, ImageLayer, TextStroke, Shadow, ImageAdjust, ImageProcessOp } from '@natta/shared';
-import { effectiveDpi, findOrphanMarks, normalizeThai, formatLength, scaleForTargetDpi, upscaledSize, maxUpscaleStrength, clampUpscaleStrength, defaultUpscaleStrength, exceedsUpscaleOutput, AI_UPSCALE_MAX_SCALE, AI_UPSCALE_MAX_TOTAL, AI_UPSCALE_MAX_OUTPUT_MP, TEXT_STYLE_PRESETS, TEXT_STYLE_GROUPS, textStyleValues, type TextStylePreset, type TextStyleGroup, fillToCss, captureTextStyle, savedTextStyleValues, newId, type SavedTextStyle } from '@natta/shared';
+import type { Layer, TextLayer, ShapeLayer, ImageLayer, TextStroke, Shadow, ImageAdjust, ImageProcessOp, PortraitAiTask } from '@natta/shared';
+import { effectiveDpi, findOrphanMarks, normalizeThai, formatLength, scaleForTargetDpi, upscaledSize, maxUpscaleStrength, clampUpscaleStrength, defaultUpscaleStrength, exceedsUpscaleOutput, AI_UPSCALE_MAX_SCALE, AI_UPSCALE_MAX_TOTAL, AI_UPSCALE_MAX_OUTPUT_MP, TEXT_STYLE_PRESETS, TEXT_STYLE_GROUPS, textStyleValues, type TextStylePreset, type TextStyleGroup, fillToCss, captureTextStyle, savedTextStyleValues, newId, portraitAiOutfits, type SavedTextStyle } from '@natta/shared';
 import { useEditor } from '../hooks';
 import { fonts } from '../editor/fonts';
 import { Field, NumberInput, ColorInput, FillEditor, Section } from './ui';
 import { useApp, reportError, runBusy } from '../store/app';
-import { processAsset, aiImageEdit, assetIdFromSrc } from '../lib/imagetools';
+import { processAsset, aiImageEdit, aiPortraitAsset, assetIdFromSrc } from '../lib/imagetools';
 import { setBackgroundFromFile } from '../commands';
 import { MaskPainter } from '../dialogs/MaskPainter';
 import { addSavedStyle, loadSavedStyles, onSavedStylesChange, removeSavedStyle } from '../lib/textstyles';
@@ -610,6 +610,10 @@ function ImageSection({ layer }: { layer: ImageLayer }) {
   const [ext, setExt] = useState({ top: 0, right: 0, bottom: 0, left: 0, mode: 'mirror' as 'mirror' | 'edge' | 'blur' | 'color' });
   const [aiPrompt, setAiPrompt] = useState('');
   const [painting, setPainting] = useState(false);
+  const [pConsent, setPConsent] = useState(false);
+  const [pOutfit, setPOutfit] = useState('suit-navy');
+  const [pExtra, setPExtra] = useState('');
+  const [pSubject, setPSubject] = useState('');
   if (!ed) return null;
   const dpi = Math.round(effectiveDpi(layer));
   const assetId = assetIdFromSrc(layer.src);
@@ -768,6 +772,39 @@ function ImageSection({ layer }: { layer: ImageLayer }) {
           </button>
         </div>
       </Section>
+      <Section title="AI แต่งภาพบุคคล / สินค้า (ใบหน้าเดิม)" defaultOpen={false}>
+        <p className="muted small">ใช้ AI ของร้าน (มีค่าใช้จ่ายตามงบ AI) — ศีรษะและใบหน้าเป็นพิกเซลเดิมเสมอ ไม่สร้างหน้าใหม่</p>
+        <label className="check">
+          <input type="checkbox" checked={pConsent} onChange={(e) => setPConsent(e.target.checked)} /> ยินยอมส่งรูปนี้ให้ AI
+        </label>
+        <Field label="ชุด">
+          <select value={pOutfit} onChange={(e) => setPOutfit(e.target.value)}>
+            {portraitAiOutfits().map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="รายละเอียดเพิ่ม (ถ้ามี)">
+          <input type="text" value={pExtra} onChange={(e) => setPExtra(e.target.value)} placeholder="เช่น แถบครุยสีชมพู, เนคไทสีแดง" />
+        </Field>
+        <div className="row">
+          <button className="btn small" disabled={!pConsent} onClick={() => void portraitAi('outfit', 'AI กำลังเปลี่ยนชุด…')}>
+            👔 เปลี่ยนชุดด้วย AI
+          </button>
+          <button className="btn small" disabled={!pConsent} onClick={() => void portraitAi('colorize', 'AI กำลังลงสีภาพ…')}>
+            🎨 ลงสีภาพขาวดำ
+          </button>
+        </div>
+        <Field label="สิ่งของที่จะตัด (ถ้ามี)">
+          <input type="text" value={pSubject} onChange={(e) => setPSubject(e.target.value)} placeholder="เช่น ขวดน้ำ, กล่องสินค้า, รถยนต์" />
+        </Field>
+        <button className="btn small" disabled={!pConsent} onClick={() => void portraitAi('cutout', 'AI กำลังตัดสิ่งของออกจากฉาก…')}>
+          ✂ ตัดสิ่งของ/สินค้าออกจากฉาก (AI)
+        </button>
+        <div className="muted small">เปลี่ยนชุด: AI วาดเฉพาะลำตัวใต้คอ · ลงสี: ใช้เฉพาะสีจาก AI ความสว่างเป็นของเดิม · ตัดสิ่งของ: AI หาขอบ แล้วตัดจากพิกเซลต้นฉบับ</div>
+      </Section>
       <Section title="AI แก้ไขภาพ (มีค่าใช้จ่าย)" defaultOpen={false}>
         <Field label="คำสั่ง (ภาษาไทยได้)">
           <input type="text" value={aiPrompt} onChange={(e) => setAiPrompt(e.target.value)} placeholder="เช่น เปลี่ยนท้องฟ้าเป็นสีส้มยามเย็น" />
@@ -813,6 +850,16 @@ function ImageSection({ layer }: { layer: ImageLayer }) {
       )}
     </>
   );
+
+  async function portraitAi(task: PortraitAiTask, label: string) {
+    await runBusy(label, async () => {
+      if (!assetId) throw new Error('ภาพนี้ไม่ได้อยู่ในคลัง');
+      if (!ed) return;
+      const r = await aiPortraitAsset(assetId, { task, outfitId: task === 'outfit' ? pOutfit : undefined, extra: task === 'outfit' ? pExtra : undefined, subject: task === 'cutout' ? pSubject : undefined, sendPhotosToAi: pConsent });
+      await ed.replaceImageSource(layer.id, r.asset, true);
+      useApp.getState().toast('success', `${label.replace('AI กำลัง', '').replace('…', '')}เสร็จแล้ว — ${r.notes[0] ?? 'ตรวจผลก่อนใช้งาน'}`);
+    });
+  }
 
   async function applyExtended(l: ImageLayer, a: Awaited<ReturnType<typeof processAsset>>, e: typeof ext) {
     if (!ed) return;

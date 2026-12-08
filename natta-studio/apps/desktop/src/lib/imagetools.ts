@@ -1,4 +1,4 @@
-import type { ImageProcessOp, TextRegionInfo, VectorizeOutput, VectorizeParams } from '@natta/shared';
+import type { ImageProcessOp, PortraitAiTask, TextRegionInfo, VectorizeOutput, VectorizeParams } from '@natta/shared';
 import { assets, type StoredAsset } from './assets';
 import { api } from './api';
 import { bridge } from './platform';
@@ -74,6 +74,45 @@ export async function aiImageEdit(assetId: string, body: { mode: 'inpaint' | 'ou
   const id = await ensureServerAsset(assetId);
   const info = await api.aiImageEdit({ assetId: id, ...body });
   return assets.load(info.id);
+}
+
+/** แต่งภาพบุคคลด้วย AI จากภาพในงาน (asset) — คืนภาพใหม่ + ข้อสังเกตตามจริงจากเซิร์ฟเวอร์ */
+export async function aiPortraitAsset(
+  assetId: string,
+  body: { task: PortraitAiTask; outfitId?: string; outfitAssetId?: string; extra?: string; subject?: string; sendPhotosToAi: boolean },
+): Promise<{ asset: StoredAsset; notes: string[] }> {
+  if (!api.loggedIn) throw new Error('กรุณาเข้าสู่ระบบก่อนใช้ AI (ค่าใช้จ่ายคิดที่เซิร์ฟเวอร์ของร้าน)');
+  if (!body.sendPhotosToAi) throw new Error('ต้องติ๊ก "ยินยอมส่งรูปนี้ให้ AI" ก่อน');
+  const id = await ensureServerAsset(assetId);
+  const outfit = body.outfitAssetId ? await ensureServerAsset(body.outfitAssetId) : undefined;
+  const r = await api.aiPortrait({ assetId: id, ...body, outfitAssetId: outfit });
+  return { asset: await assets.load(r.asset.id), notes: r.notes };
+}
+
+/** แต่งภาพบุคคลด้วย AI จากไฟล์ (Photo Lab) — อัปโหลดชั่วคราว แล้วลบทิ้งหลังได้ผล */
+export async function aiPortraitBlob(
+  blob: Blob,
+  name: string,
+  body: { task: PortraitAiTask; outfitId?: string; outfitBlob?: Blob | null; extra?: string; subject?: string; sendPhotosToAi: boolean },
+): Promise<{ blob: Blob; notes: string[] }> {
+  if (!api.loggedIn) throw new Error('กรุณาเข้าสู่ระบบก่อนใช้ AI (ค่าใช้จ่ายคิดที่เซิร์ฟเวอร์ของร้าน)');
+  if (!body.sendPhotosToAi) throw new Error('ต้องติ๊ก "ยินยอมส่งรูปนี้ให้ AI" ก่อน');
+  const temp: string[] = [];
+  try {
+    const src = await api.uploadAsset(new File([blob], name, { type: blob.type || 'image/png' }), 'image');
+    temp.push(src.id);
+    let outfitAssetId: string | undefined;
+    if (body.outfitBlob) {
+      const o = await api.uploadAsset(new File([body.outfitBlob], 'outfit.png', { type: body.outfitBlob.type || 'image/png' }), 'image');
+      temp.push(o.id);
+      outfitAssetId = o.id;
+    }
+    const r = await api.aiPortrait({ assetId: src.id, task: body.task, outfitId: body.outfitId, outfitAssetId, extra: body.extra, subject: body.subject, sendPhotosToAi: true });
+    temp.push(r.asset.id);
+    return { blob: await api.fetchAssetBlob(r.asset.id), notes: r.notes };
+  } finally {
+    for (const id of temp) void api.deleteAsset(id).catch(() => {});
+  }
 }
 
 export function assetIdFromSrc(src: string): string | null {

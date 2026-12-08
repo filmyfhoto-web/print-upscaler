@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { preflight, hasBlockingIssues, type PreflightIssue } from '@natta/shared';
+import { preflight, hasBlockingIssues, hasCutLayers, type PreflightIssue } from '@natta/shared';
 import { Modal, Field, NumberInput } from '../components/ui';
 import { useApp, activeTab, reportError } from '../store/app';
 import { exportDocument, exportLayers, exportPixelInfo, ensureDocumentFonts, browserCanStitch, type ExportFormat } from '../editor/export';
@@ -30,6 +30,8 @@ export function ExportDialog() {
   const [cmyk, setCmyk] = useState(false);
   const [quality, setQuality] = useState(95);
   const [cropMarks, setCropMarks] = useState(true);
+  const hasCut = useMemo(() => (doc ? hasCutLayers(doc) : false), [doc]);
+  const [cutSpot, setCutSpot] = useState(true);
   const [icc, setIcc] = useState<{ path?: string; assetId?: string; label: string } | null>(null);
   const [issues, setIssues] = useState<PreflightIssue[] | null>(null);
   const [running, setRunning] = useState(false);
@@ -85,6 +87,7 @@ export function ExportDialog() {
         colorMode: cmyk && cmykAllowed ? 'cmyk' : 'rgb',
         jpegQuality: quality,
         cropMarks,
+        cutContour: hasCut && cutSpot,
         iccPath: icc?.path ?? null,
         iccAssetId: icc?.assetId ?? null,
         fileName: baseName,
@@ -184,6 +187,14 @@ export function ExportDialog() {
             <label className="check">
               <input type="checkbox" checked={cropMarks} onChange={(e) => setCropMarks(e.target.checked)} /> ใส่เส้นตัด (Crop marks)
             </label>
+          )}
+          {format === 'pdf' && hasCut && (
+            <>
+              <label className="check">
+                <input type="checkbox" checked={cutSpot} onChange={(e) => setCutSpot(e.target.checked)} /> เส้นไดคัทเป็นสี spot "CutContour" (เวกเตอร์ ไม่พิมพ์ลงภาพ)
+              </label>
+              <div className="muted small">{cutSpot ? 'เลเยอร์ชื่อ CutContour… จะเป็นเส้นเวกเตอร์ 0.25 pt สี spot CutContour (แสดงเป็นบานเย็น) แบบ overprint สำหรับเครื่องตัด/RIP — ภาพพิมพ์ไม่มีเส้นนี้' : 'เส้นไดคัทจะถูกพิมพ์ลงในภาพด้วย'}</div>
+            </>
           )}
           {cmykAllowed && (
             <div className="cmyk-box">

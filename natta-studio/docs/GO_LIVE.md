@@ -39,7 +39,7 @@
 ☐ เข้าสู่ระบบเป็น admin → **ผู้ใช้** → สร้างบัญชีพนักงานแยกคน (อย่าใช้บัญชี admin ร่วมกัน)
 
 ### 1.5 ตรวจว่าใช้ได้
-☐ เปิด `https://<ลิงก์ natta-studio-api>/api/health` → ต้องขึ้น `{"ok":true}`
+☐ เปิด `https://<ลิงก์ natta-studio-api>/api/health` → ต้องขึ้น `{"ok":true, ... "apiLevel":6}` (ถ้าไม่มี `apiLevel` หรือเลขน้อยกว่า = เซิร์ฟเวอร์ยังเป็นรุ่นเก่า ต้อง Deploy ใหม่)
 ☐ เปิดลิงก์ `natta-studio-web` → **เข้าสู่ระบบ** ด้วย admin ได้
 ☐ ลองสร้างงานใหม่ → บันทึกขึ้นเซิร์ฟเวอร์ → ได้เลขที่งาน → เปิด **งานทั้งหมด** เห็นงานนั้น
 ☐ (ถ้าใส่ API Key) **ตั้งค่า AI** แสดงว่าพร้อม และลอง **ออกแบบป้ายด้วย AI** 1 ครั้ง
@@ -61,7 +61,7 @@ GitHub → repo → **Releases** → `NATTA AI DESIGN STUDIO 4.0.0` → เล�
 ### 2.2 ติดตั้ง (ไฟล์ยังไม่ได้ลงนามดิจิทัล จึงมีคำเตือนครั้งแรก — ปกติ)
 - **Windows**: ถ้าขึ้น "Windows protected your PC" → กด **More info → Run anyway**
 - **macOS**: ลากแอปไปที่ Applications → เปิดครั้งแรกด้วย **คลิกขวา → Open → Open**
-  - ถ้าขึ้นว่า "เสียหาย (is damaged)" → เปิด Terminal แล้วพิมพ์ `xattr -cr "/Applications/NATTA AI DESIGN STUDIO.app"` แล้วเปิดใหม่
+  - ถ้าขึ้นว่า "เสียหาย (is damaged)" → เปิด Terminal แล้วพิมพ์ `xattr -cr /Applications/natta-design-studio.app` (หรือพิมพ์ `xattr -cr ` เว้นวรรค แล้วลากไอคอนแอปจาก Applications มาวางในหน้าต่าง Terminal แล้วกด Enter) แล้วเปิดใหม่
 
 ### 2.3 เชื่อมกับเซิร์ฟเวอร์ร้าน
 ☐ เปิดแอป → **เข้าสู่ระบบ** → ช่อง **ที่อยู่เซิร์ฟเวอร์** ใส่ลิงก์ `natta-studio-api` (เช่น `https://natta-studio-api.onrender.com`) → ใส่ชื่อผู้ใช้/รหัสผ่าน
@@ -73,6 +73,7 @@ GitHub → repo → **Releases** → `NATTA AI DESIGN STUDIO 4.0.0` → เล�
 
 ## ส่วนที่ 3 — ออกเวอร์ชันใหม่ (ทำเมื่อมีการแก้ไขโปรแกรม)
 1. รวมงานเข้า `main` → Render Deploy เว็บ/เซิร์ฟเวอร์ใหม่เอง
+   - **ตรวจว่า natta-studio-api Deploy แล้วจริง** (ถ้าปิด Auto-Deploy ไว้ ต้องกด **Manual Deploy → Deploy latest commit** เอง) — ถ้าเว็บใหม่แต่ API เก่า แอปจะขึ้นแถบเตือน "เซิร์ฟเวอร์ API ยังเป็นรุ่นเก่า" และฟังก์ชันใหม่จะใช้ไม่ได้
 2. GitHub → **Actions → NATTA AI DESIGN STUDIO → Run workflow** → branch `main` → ช่อง **release_tag** ใส่ `natta-studio-v4.0.1` (เลขใหม่ทุกครั้ง) → **Run**
 3. รอประมาณ 20–30 นาที → ไฟล์ติดตั้งใหม่อยู่ที่ **Releases**
 
@@ -83,5 +84,5 @@ GitHub → repo → **Releases** → `NATTA AI DESIGN STUDIO 4.0.0` → เล�
 ## สิ่งที่ยังไม่มี (ระบุตามจริง)
 - ไฟล์ติดตั้งยังไม่ได้ลงนาม (ต้องซื้อใบรับรอง Windows / Apple Developer ID)
 - ยังไม่มีอัปเดตอัตโนมัติในแอป — ต้องดาวน์โหลดเวอร์ชันใหม่จาก Releases เอง
-- CAD → 3D, OCR ภาษาไทยอัตโนมัติ, แก้จุดเวกเตอร์ / ไฟล์ .ai, เปลี่ยนชุดอัตโนมัติด้วย AI ยังไม่มี
+- CAD → 3D, แก้จุดเวกเตอร์ / ไฟล์ .ai ยังไม่มี · เปลี่ยนชุด/ลงสี/ตัดสิ่งของด้วย AI ต้องมี Key ของ Image Provider (ยังไม่เคยทดสอบกับ Key จริง)
 - การเชื่อมต่อ natta.print รอข้อมูล URL/API จากร้าน
