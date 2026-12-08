@@ -105,7 +105,8 @@
       ],
       "icon": "build/icon.icns",
       "category": "public.app-category.graphics-design",
-      "hardenedRuntime": true,
+      "hardenedRuntime": false,
+      "identity": "-",
       "artifactName": "NATTA-AI-Design-Studio-${version}-${arch}.${ext}",
       "files": [
         "!**/node_modules/onnxruntime-node/bin/napi-v6/linux/**",

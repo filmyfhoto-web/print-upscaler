@@ -11,7 +11,7 @@
 
 **ติดตั้งครั้งแรก** (ไฟล์ยังไม่ได้ลงนามดิจิทัล จึงมีคำเตือน — ปกติ)
 - Windows: "Windows protected your PC" → **More info → Run anyway**
-- macOS: คลิกขวาที่แอป → **Open → Open** · ถ้าขึ้นว่า "is damaged" ให้รันใน Terminal: `xattr -cr "/Applications/NATTA AI DESIGN STUDIO.app"`
+- macOS: คลิกขวาที่แอป → **Open → Open** · ถ้าขึ้นว่า "is damaged" ให้รันใน Terminal: `xattr -cr /Applications/natta-design-studio.app` (หรือพิมพ์ `xattr -cr ` เว้นวรรค แล้วลากไอคอนแอปจาก Applications มาวางในหน้าต่าง Terminal แล้วกด Enter)
 
 **เชื่อมกับเซิร์ฟเวอร์ร้าน**: เปิดแอป → เข้าสู่ระบบ → ใส่ลิงก์ `natta-studio-api` บน Render (ครั้งเดียวต่อเครื่อง)
 

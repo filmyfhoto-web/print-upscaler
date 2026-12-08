@@ -61,7 +61,7 @@ GitHub → repo → **Releases** → `NATTA AI DESIGN STUDIO 4.0.0` → เล�
 ### 2.2 ติดตั้ง (ไฟล์ยังไม่ได้ลงนามดิจิทัล จึงมีคำเตือนครั้งแรก — ปกติ)
 - **Windows**: ถ้าขึ้น "Windows protected your PC" → กด **More info → Run anyway**
 - **macOS**: ลากแอปไปที่ Applications → เปิดครั้งแรกด้วย **คลิกขวา → Open → Open**
-  - ถ้าขึ้นว่า "เสียหาย (is damaged)" → เปิด Terminal แล้วพิมพ์ `xattr -cr "/Applications/NATTA AI DESIGN STUDIO.app"` แล้วเปิดใหม่
+  - ถ้าขึ้นว่า "เสียหาย (is damaged)" → เปิด Terminal แล้วพิมพ์ `xattr -cr /Applications/natta-design-studio.app` (หรือพิมพ์ `xattr -cr ` เว้นวรรค แล้วลากไอคอนแอปจาก Applications มาวางในหน้าต่าง Terminal แล้วกด Enter) แล้วเปิดใหม่
 
 ### 2.3 เชื่อมกับเซิร์ฟเวอร์ร้าน
 ☐ เปิดแอป → **เข้าสู่ระบบ** → ช่อง **ที่อยู่เซิร์ฟเวอร์** ใส่ลิงก์ `natta-studio-api` (เช่น `https://natta-studio-api.onrender.com`) → ใส่ชื่อผู้ใช้/รหัสผ่าน
