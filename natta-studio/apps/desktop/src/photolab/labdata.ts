@@ -13,7 +13,10 @@ export const LAB_MAX_BYTES = 40 * 1024 * 1024;
 export function loadLabSettings(): PhotoLabSettings {
   try {
     const raw = localStorage.getItem(LS_KEY);
-    return raw ? parsePhotoLabSettings(JSON.parse(raw)) : PHOTO_LAB_DEFAULTS;
+    if (!raw) return PHOTO_LAB_DEFAULTS;
+    const st = parsePhotoLabSettings(JSON.parse(raw));
+    // คลังชุดใช้ภาพชุดจริงของร้านเท่านั้น: ค่าเดิมที่เลือก "ชุดลายเส้น" (id แม่แบบ) → คงชุดเดิม
+    return st.outfit === 'keep' || st.outfit.startsWith('custom:') ? st : { ...st, outfit: 'keep' };
   } catch {
     return PHOTO_LAB_DEFAULTS;
   }
@@ -43,19 +46,38 @@ export interface StoredLabBlob {
   blob: Blob;
 }
 
+/** ภาพชุดจริงของร้าน (ไฟล์ภาพอยู่ใน store "blobs" ด้วย id เดียวกัน) */
+export interface StoredOutfit {
+  id: string;
+  /** หมวดชุด (OUTFIT_CATEGORIES) */
+  category: string;
+  label: string;
+  /** ช่องรายการชุดที่ภาพนี้เป็นตัวแทน (OUTFIT_TEMPLATES) หรือ null = ชุดอื่น ๆ ของร้าน */
+  templateId: string | null;
+  /** ภาพมีพื้นโปร่งใส (PNG ตัดพื้นแล้ว) → วางทับลำตัวในเครื่องได้ · ภาพทึบ = ใช้เป็นภาพอ้างอิงให้ ChatGPT */
+  hasAlpha: boolean;
+  addedAt: number;
+}
+
 const DB = 'natta-photolab';
+type StoreName = 'items' | 'blobs' | 'outfits';
 function idb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const r = indexedDB.open(DB, 1);
-    r.onupgradeneeded = () => {
-      r.result.createObjectStore('items', { keyPath: 'id' });
-      r.result.createObjectStore('blobs', { keyPath: 'id' });
+    // v2: เพิ่ม store "outfits" — ไม่แตะข้อมูลเดิมใน items/blobs
+    const r = indexedDB.open(DB, 2);
+    r.onupgradeneeded = (e) => {
+      const db = r.result;
+      if (e.oldVersion < 1) {
+        db.createObjectStore('items', { keyPath: 'id' });
+        db.createObjectStore('blobs', { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains('outfits')) db.createObjectStore('outfits', { keyPath: 'id' });
     };
     r.onsuccess = () => resolve(r.result);
     r.onerror = () => reject(r.error);
   });
 }
-async function op<T>(store: 'items' | 'blobs', mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+async function op<T>(store: StoreName, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const db = await idb();
   try {
     return await new Promise<T>((resolve, reject) => {
@@ -76,7 +98,119 @@ export const labDb = {
   clearItems: () => op('items', 'readwrite', (s) => s.clear()),
   getBlob: (id: string) => op<StoredLabBlob | undefined>('blobs', 'readonly', (s) => s.get(id) as IDBRequest<StoredLabBlob | undefined>),
   putBlob: (b: StoredLabBlob) => op('blobs', 'readwrite', (s) => s.put(b)),
+  deleteBlob: (id: string) => op('blobs', 'readwrite', (s) => s.delete(id)),
+  listOutfits: () => op<StoredOutfit[]>('outfits', 'readonly', (s) => s.getAll() as IDBRequest<StoredOutfit[]>).then((xs) => xs.sort((a, b) => a.addedAt - b.addedAt)),
+  getOutfit: (id: string) => op<StoredOutfit | undefined>('outfits', 'readonly', (s) => s.get(id) as IDBRequest<StoredOutfit | undefined>),
+  putOutfit: (o: StoredOutfit) => op('outfits', 'readwrite', (s) => s.put(o)),
+  async deleteOutfit(id: string) {
+    await op('outfits', 'readwrite', (s) => s.delete(id));
+    await op('blobs', 'readwrite', (s) => s.delete(id));
+  },
 };
+
+/** ภาพมีพื้นโปร่งใสจริงหรือไม่ (พิกเซลโปร่งใสเกิน 3% ของภาพ) */
+export async function detectAlpha(blob: Blob): Promise<boolean> {
+  if (blob.type === 'image/jpeg') return false;
+  const bmp = await createImageBitmap(blob);
+  try {
+    const k = Math.min(1, 200 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(bmp.width * k));
+    c.height = Math.max(1, Math.round(bmp.height * k));
+    const ctx = c.getContext('2d');
+    if (!ctx) return false;
+    ctx.drawImage(bmp, 0, 0, c.width, c.height);
+    const d = ctx.getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i]! < 200) n++;
+    return n / (d.length / 4) > 0.03;
+  } finally {
+    bmp.close();
+  }
+}
+
+// ───────────── สำรอง/ย้ายคลังชุดไปเครื่องอื่น ─────────────
+
+export const OUTFIT_FILE_FORMAT = 'natta-outfits';
+interface OutfitFileItem {
+  category: string;
+  label: string;
+  templateId: string | null;
+  hasAlpha: boolean;
+  name: string;
+  mime: string;
+  data: string;
+}
+
+async function blobToBase64(b: Blob): Promise<string> {
+  const buf = new Uint8Array(await b.arrayBuffer());
+  let s = '';
+  for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+export async function exportOutfitLibrary(): Promise<{ blob: Blob; count: number }> {
+  const list = await labDb.listOutfits();
+  const items: OutfitFileItem[] = [];
+  for (const o of list) {
+    const b = await labDb.getBlob(o.id);
+    if (!b) continue;
+    items.push({ category: o.category, label: o.label, templateId: o.templateId, hasAlpha: o.hasAlpha, name: b.name, mime: b.blob.type, data: await blobToBase64(b.blob) });
+  }
+  return { blob: new Blob([JSON.stringify({ format: OUTFIT_FILE_FORMAT, version: 1, items })], { type: 'application/json' }), count: items.length };
+}
+
+/** ดึงภาพชุดจากคลังชุดบนเซิร์ฟเวอร์ของร้าน (ชนิด outfit — คลังเดียวกับหน้าจัดภาพบุคคล) · ข้ามภาพที่เคยดึงแล้ว */
+export async function pullServerOutfits(
+  list: Array<{ id: string; name: string; mime: string }>,
+  fetchBlob: (id: string) => Promise<Blob>,
+): Promise<number> {
+  const have = new Set((await labDb.listOutfits()).map((o) => o.id));
+  let n = 0;
+  for (const a of list) {
+    const id = `srv_${a.id}`;
+    if (have.has(id) || !['image/png', 'image/jpeg', 'image/webp'].includes(a.mime)) continue;
+    const blob = await fetchBlob(a.id);
+    if (blob.size > LAB_MAX_BYTES) continue;
+    const typed = blob.type ? blob : new Blob([blob], { type: a.mime });
+    await labDb.putBlob({ id, name: a.name, blob: typed });
+    await labDb.putOutfit({ id, category: 'custom', label: a.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 80), templateId: null, hasAlpha: await detectAlpha(typed).catch(() => false), addedAt: Date.now() + n });
+    n++;
+  }
+  return n;
+}
+
+/** นำเข้าคลังชุด (เพิ่มต่อจากของเดิม ไม่ลบของเดิม) — ตรวจชนิดไฟล์ภาพทุกรายการ */
+export async function importOutfitLibrary(file: Blob): Promise<number> {
+  let j: { format?: unknown; items?: unknown };
+  try {
+    j = JSON.parse(await file.text()) as typeof j;
+  } catch {
+    throw new Error('ไฟล์คลังชุดไม่ถูกต้อง (ไม่ใช่ JSON)');
+  }
+  if (j.format !== OUTFIT_FILE_FORMAT || !Array.isArray(j.items)) throw new Error('ไม่ใช่ไฟล์คลังชุดของ NATTA');
+  let n = 0;
+  for (const raw of j.items as Array<Partial<OutfitFileItem>>) {
+    if (!raw || typeof raw.data !== 'string' || !['image/png', 'image/jpeg', 'image/webp'].includes(String(raw.mime))) continue;
+    const bin = atob(raw.data);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    if (bytes.length > LAB_MAX_BYTES) continue;
+    const id = `local_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+    const blob = new Blob([bytes], { type: raw.mime });
+    await labDb.putBlob({ id, name: String(raw.name ?? 'outfit').slice(0, 120), blob });
+    await labDb.putOutfit({
+      id,
+      category: String(raw.category ?? 'custom').slice(0, 40),
+      label: String(raw.label ?? 'ชุดของร้าน').slice(0, 80),
+      templateId: typeof raw.templateId === 'string' ? raw.templateId.slice(0, 60) : null,
+      hasAlpha: raw.hasAlpha === true,
+      addedAt: Date.now() + n,
+    });
+    n++;
+  }
+  return n;
+}
 
 // ───────────── อ่านไฟล์ภาพ ─────────────
 

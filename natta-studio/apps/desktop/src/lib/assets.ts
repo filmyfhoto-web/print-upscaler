@@ -89,7 +89,9 @@ class AssetStore {
         return a;
       })();
       this.pending.set(id, p);
-      p.finally(() => this.pending.delete(id));
+      // ล้างรายการรอทั้งกรณีสำเร็จ/ล้มเหลว — ห้ามใช้ .finally() เปล่า ๆ (สร้าง promise ใหม่ที่ไม่มีใคร catch → unhandled rejection)
+      const clear = () => void this.pending.delete(id);
+      p.then(clear, clear);
     }
     return p;
   }

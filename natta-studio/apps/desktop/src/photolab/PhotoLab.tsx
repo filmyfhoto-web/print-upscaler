@@ -21,7 +21,6 @@ import {
   buildPhotoLabBrief,
   labPx,
   normalizeSettings,
-  outfitSvg,
   printCheck,
   searchOutfits,
   toggleOption,
@@ -37,8 +36,9 @@ import { api } from '../lib/api';
 import { assets } from '../lib/assets';
 import { bridge, downloadBlob, pickFile, setJpegDpi, setPngDpi } from '../lib/platform';
 import { buildZip } from '../lib/zip';
+import { copyText } from '../lib/clipboard';
 import { exportDocument, renderDocumentPng } from '../editor/export';
-import { LAB_MAX_FILES, formatBytes, labDb, labId, labOutName, loadLabSettings, readLabMeta, saveLabSettings, toLabBlob, type LabImageMeta } from './labdata';
+import { LAB_MAX_FILES, detectAlpha, exportOutfitLibrary, formatBytes, importOutfitLibrary, labDb, pullServerOutfits, labId, labOutName, loadLabSettings, readLabMeta, saveLabSettings, toLabBlob, type LabImageMeta, type StoredOutfit } from './labdata';
 import { runLabPipeline } from './pipeline';
 
 type Status = 'idle' | 'working' | 'done' | 'error';
@@ -68,22 +68,6 @@ function fillCss(f: Fill): string {
   return f.type === 'radial' ? `radial-gradient(circle, ${stops})` : `linear-gradient(${180 - (f.angle ?? 90)}deg, ${stops})`;
 }
 
-const svgUrl = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    document.body.appendChild(ta);
-    ta.select();
-    const ok = document.execCommand('copy');
-    ta.remove();
-    return ok;
-  }
-}
 
 // ───────────── ส่วนประกอบย่อย ─────────────
 
@@ -129,6 +113,7 @@ function Icon(props: { d: string; size?: number }) {
   );
 }
 const I = {
+  user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 4-6 8-6s8 2 8 6',
   sparkle: 'M12 3l1.8 4.6L18 9.4l-4.2 1.8L12 16l-1.8-4.8L6 9.4l4.2-1.8zM19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z',
   expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   sign: 'M3 6h18v10H3zM8 20h8M12 16v4',
@@ -348,12 +333,133 @@ export function PhotoLab() {
         .catch(() => undefined);
   }, [s.background.customAssetId, s.outfit, s.frame.customFrameAssetId, shopThumbs, restored]);
 
+  // ───── คลังชุดภาพจริงของร้าน (เก็บในเครื่อง IndexedDB) ─────
+  const [shopOutfits, setShopOutfits] = useState<Array<StoredOutfit & { url: string; blob: Blob; name: string }>>([]);
+  useEffect(() => {
+    let cancelled = false;
+    const made: string[] = [];
+    void (async () => {
+      try {
+        const list = await labDb.listOutfits();
+        const out: Array<StoredOutfit & { url: string; blob: Blob; name: string }> = [];
+        for (const o of list) {
+          const b = await labDb.getBlob(o.id).catch(() => undefined);
+          if (!b) continue;
+          const url = URL.createObjectURL(b.blob);
+          made.push(url);
+          out.push({ ...o, url, blob: b.blob, name: b.name });
+        }
+        if (!cancelled) setShopOutfits(out);
+      } catch (e) {
+        console.warn('outfits', e);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      made.forEach((u) => URL.revokeObjectURL(u));
+    };
+  }, []);
+  const selectedOutfit = s.outfit.startsWith('custom:') ? shopOutfits.find((o) => o.id === s.outfit.slice(7)) : undefined;
+
+  const selectShopOutfit = async (o: (typeof shopOutfits)[number]) => {
+    try {
+      await assets.load(o.id).catch(() => assets.addLocal(o.blob, o.name, o.id));
+      set((p) => ({ ...p, outfit: `custom:${o.id}` }));
+    } catch (e) {
+      reportError(e, 'เลือกชุดไม่สำเร็จ');
+    }
+  };
+  /** เพิ่มภาพชุดจริง: จากช่องรายการชุด (ชื่อ/หมวดตามช่อง) หรือชุดอื่น ๆ ของร้าน (ชื่อจากชื่อไฟล์) */
+  const addShopOutfits = async (slot: { category: string; label: string; templateId: string } | null) => {
+    const files = await pickFile('image/png,image/jpeg,image/webp,image/heic,image/heif,.heic,.heif', !slot);
+    if (!files.length) return;
+    const added: Array<StoredOutfit & { url: string; blob: Blob; name: string }> = [];
+    for (const f of files.slice(0, 20)) {
+      try {
+        const { blob, name } = await toLabBlob(f);
+        const id = `local_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+        const hasAlpha = await detectAlpha(blob).catch(() => false);
+        const meta: StoredOutfit = {
+          id,
+          category: slot?.category ?? (outfitCat && outfitCat !== 'keep' ? outfitCat : 'custom'),
+          label: slot?.label ?? name.replace(/\.[a-z0-9]+$/i, '').slice(0, 80),
+          templateId: slot?.templateId ?? null,
+          hasAlpha,
+          addedAt: Date.now() + added.length,
+        };
+        await labDb.putBlob({ id, name, blob });
+        await labDb.putOutfit(meta);
+        await assets.addLocal(blob, name, id);
+        added.push({ ...meta, url: URL.createObjectURL(blob), blob, name });
+      } catch (e) {
+        reportError(e, `เพิ่มภาพชุด ${f.name} ไม่สำเร็จ`);
+      }
+    }
+    if (!added.length) return;
+    setShopOutfits((xs) => [...xs, ...added]);
+    set((p) => ({ ...p, outfit: `custom:${added[0]!.id}` }));
+    toast(
+      'success',
+      added.some((o) => !o.hasAlpha)
+        ? `เพิ่มภาพชุดจริง ${added.length} ภาพ — ภาพที่มีพื้นหลังใช้เป็นภาพอ้างอิงให้ ChatGPT เปลี่ยนชุด (PNG พื้นโปร่งใสจึงวางทับในเครื่องได้)`
+        : `เพิ่มภาพชุดจริง ${added.length} ภาพ (พื้นโปร่งใส วางทับในเครื่องได้)`,
+    );
+  };
+  const removeShopOutfit = async (o: (typeof shopOutfits)[number]) => {
+    if (!window.confirm(`ลบภาพชุด "${o.label}" ออกจากคลังของร้าน?`)) return;
+    await labDb.deleteOutfit(o.id).catch((e) => reportError(e));
+    URL.revokeObjectURL(o.url);
+    setShopOutfits((xs) => xs.filter((x) => x.id !== o.id));
+    if (s.outfit === `custom:${o.id}`) set((p) => ({ ...p, outfit: 'keep' }));
+  };
+  const renameShopOutfit = (o: (typeof shopOutfits)[number], label: string) => {
+    const clean = label.trim().slice(0, 80);
+    if (!clean || clean === o.label) return;
+    const { url: _u, blob: _b, name: _n, ...meta } = o;
+    void labDb.putOutfit({ ...meta, label: clean }).catch((e) => reportError(e));
+    setShopOutfits((xs) => xs.map((x) => (x.id === o.id ? { ...x, label: clean } : x)));
+  };
+  const exportOutfits = async () => {
+    try {
+      const { blob, count } = await exportOutfitLibrary();
+      if (!count) return toast('info', 'ยังไม่มีภาพชุดในคลังของร้าน');
+      downloadBlob(blob, `natta-outfits-${count}.json`);
+      toast('success', `ส่งออกคลังชุด ${count} ภาพ — นำไฟล์ไป "นำเข้า" ในเครื่องอื่นได้`);
+    } catch (e) {
+      reportError(e, 'ส่งออกคลังชุดไม่สำเร็จ');
+    }
+  };
+  const importOutfits = (from: 'file' | 'server') => async () => {
+    let n = 0;
+    try {
+      if (from === 'server') {
+        n = await pullServerOutfits(await api.listAssets('outfit'), (id) => api.fetchAssetBlob(id));
+      } else {
+        const [f] = await pickFile('.json,application/json');
+        if (!f) return;
+        n = await importOutfitLibrary(f);
+      }
+      const list = await labDb.listOutfits();
+      const have = new Set(shopOutfits.map((o) => o.id));
+      const add: typeof shopOutfits = [];
+      for (const o of list) {
+        if (have.has(o.id)) continue;
+        const b = await labDb.getBlob(o.id);
+        if (b) add.push({ ...o, url: URL.createObjectURL(b.blob), blob: b.blob, name: b.name });
+      }
+      setShopOutfits((xs) => [...xs, ...add]);
+      toast(n ? 'success' : 'warning', n ? `นำเข้าภาพชุด ${n} ภาพ` : from === 'server' ? 'ไม่มีภาพชุดใหม่บนเซิร์ฟเวอร์' : 'ไม่พบภาพชุดที่ใช้ได้ในไฟล์');
+    } catch (e) {
+      reportError(e, 'นำเข้าคลังชุดไม่สำเร็จ');
+    }
+  };
+
   // ───── ประมวลผล ─────
   const processOne = async (it: LabItem): Promise<boolean> => {
     patch(it.id, { status: 'working', message: 'เริ่มประมวลผล…' });
     try {
       const source = it.useAi && it.aiBlob ? it.aiBlob : it.blob;
-      const r = await runLabPipeline({ name: labOutName(it.name), source, settings: s, onStep: (m) => patch(it.id, { message: m }) });
+      const r = await runLabPipeline({ name: labOutName(it.name), source, settings: s, usingAi: source === it.aiBlob, onStep: (m) => patch(it.id, { message: m }) });
       const old = itemsRef.current.find((x) => x.id === it.id)?.result?.preview;
       if (old) URL.revokeObjectURL(old);
       patch(it.id, { status: 'done', message: r.notes.join(' · ') || undefined, result: { doc: r.doc, preview: r.preview, notes: r.notes, version } });
@@ -465,7 +571,7 @@ export function PhotoLab() {
 
   // ───── บรีฟ AI (ChatGPT Assisted Mode) ─────
   const openBrief = () => {
-    setBriefText(buildPhotoLabBrief(s, active ? { width: active.meta.width, height: active.meta.height, isGrayscale: active.meta.isGrayscale } : null));
+    setBriefText(buildPhotoLabBrief(s, active ? { width: active.meta.width, height: active.meta.height, isGrayscale: active.meta.isGrayscale } : null, { outfitLabel: selectedOutfit?.label }));
     setBriefOpen(true);
   };
   const attachAi = async (f?: File) => {
@@ -487,16 +593,16 @@ export function PhotoLab() {
   attachAiRef.current = (f) => void attachAi(f);
 
   // ───── ข้อมูลที่แสดง ─────
-  const aiOnly = useMemo(() => aiOnlySelections(s), [s]);
+  const aiOnly = useMemo(() => [...aiOnlySelections(s), ...(selectedOutfit && !selectedOutfit.hasAlpha ? [`เปลี่ยนเป็นชุดจริง "${selectedOutfit.label}"`] : [])], [s, selectedOutfit]);
   const outPx = { w: labPx(s.size.widthMm, s.dpi), h: labPx(s.size.heightMm, s.dpi) };
   const srcMeta = active ? (active.useAi && active.aiBlob ? null : active.meta) : null;
   const check = active ? printCheck(active.meta.width, active.meta.height, s.size, s.dpi) : null;
-  const outfitThumbs = useMemo(() => {
-    const m: Record<string, string> = {};
-    for (const o of OUTFIT_TEMPLATES) m[o.id] = svgUrl(outfitSvg(o.spec, { background: '#E8EEF4' }));
-    return m;
-  }, []);
-  const outfits = useMemo(() => searchOutfits(outfitQ, outfitCat), [outfitQ, outfitCat]);
+  const outfits = useMemo(() => searchOutfits(outfitQ, outfitCat).filter((o) => o.id !== 'keep'), [outfitQ, outfitCat]);
+  const shownShopOutfits = useMemo(() => {
+    const words = outfitQ.toLowerCase().split(/\s+/).filter(Boolean);
+    return shopOutfits.filter((o) => (outfitCat === null || o.category === outfitCat) && words.every((w) => o.label.toLowerCase().includes(w)));
+  }, [shopOutfits, outfitQ, outfitCat]);
+  const photoTemplates = useMemo(() => new Set(shopOutfits.map((o) => o.templateId).filter(Boolean)), [shopOutfits]);
   const mode = bridge ? 'local' : api.loggedIn ? 'server' : 'offline';
   const stale = !!active?.result && active.result.version !== version;
   const doneCount = items.filter((i) => i.status === 'done').length;
@@ -869,43 +975,86 @@ export function PhotoLab() {
             <OptionList options={FACE_OPTIONS} value={s.face} onToggle={(id) => set((p) => ({ ...p, face: toggleOption(p.face, id) }))} />
           </Acc>
 
-          <Acc id="outfit" num="4" title="คลังชุด (Visual Outfit Library)" open={open.has('outfit')} onToggle={toggleSec} badge={s.outfit.startsWith('custom:') ? 'ชุดของร้าน' : OUTFIT_TEMPLATES.find((o) => o.id === s.outfit)?.label}>
+          <Acc id="outfit" num="4" title="คลังชุด (ภาพชุดจริงของร้าน)" open={open.has('outfit')} onToggle={toggleSec} badge={selectedOutfit ? selectedOutfit.label : s.outfit === 'keep' ? undefined : 'ชุดเดิม'}>
             <input className="pl-input" type="search" placeholder="ค้นหาชุด เช่น สูท ข้าราชการ ไทยจักรี…" value={outfitQ} onChange={(e) => setOutfitQ(e.target.value)} aria-label="ค้นหาชุด" />
             <div className="pl-chips scroll">
               <button className={`pl-chip${outfitCat === null ? ' on' : ''}`} onClick={() => setOutfitCat(null)}>
-                ทั้งหมด
+                ทั้งหมด ({shopOutfits.length})
               </button>
-              {OUTFIT_CATEGORIES.map((c) => (
-                <button key={c.id} className={`pl-chip${outfitCat === c.id ? ' on' : ''}`} onClick={() => setOutfitCat(c.id)}>
-                  {c.label}
-                </button>
-              ))}
+              {OUTFIT_CATEGORIES.filter((c) => c.id !== 'keep').map((c) => {
+                const n = shopOutfits.filter((o) => o.category === c.id).length;
+                return (
+                  <button key={c.id} className={`pl-chip${outfitCat === c.id ? ' on' : ''}`} onClick={() => setOutfitCat(c.id)}>
+                    {c.id === 'custom' ? 'ชุดอื่น ๆ ของร้าน' : c.label}
+                    {n > 0 && ` (${n})`}
+                  </button>
+                );
+              })}
             </div>
             <div className="pl-outfits">
-              {(outfitCat === null || outfitCat === 'custom') && (
-                <button
-                  className={`pl-outfit${s.outfit.startsWith('custom:') ? ' on' : ''}`}
-                  onClick={async () => {
-                    const id = await uploadShopAsset('ภาพชุด');
-                    if (id) set((p) => ({ ...p, outfit: `custom:${id}` }));
-                  }}
-                >
-                  {s.outfit.startsWith('custom:') && shopThumbs[s.outfit.slice(7)] ? <img src={shopThumbs[s.outfit.slice(7)]} alt="" /> : <span className="pl-outfit-up"><Icon d={I.upload} size={26} /></span>}
-                  <span>{s.outfit.startsWith('custom:') ? 'ชุดของร้าน (เปลี่ยน)' : 'อัปโหลดชุดเอง (PNG)'}</span>
-                  {s.outfit.startsWith('custom:') && <i className="pl-tick">✓</i>}
+              <button className={`pl-outfit${s.outfit === 'keep' || (!selectedOutfit && !s.outfit.startsWith('custom:')) ? ' on' : ''}`} onClick={() => set((p) => ({ ...p, outfit: 'keep' }))}>
+                <span className="pl-outfit-up">
+                  <Icon d={I.user} size={26} />
+                </span>
+                <span>คงชุดเดิม</span>
+                {s.outfit === 'keep' && <i className="pl-tick">✓</i>}
+              </button>
+              {shownShopOutfits.map((o) => (
+                <div key={o.id} className={`pl-outfit real${s.outfit === `custom:${o.id}` ? ' on' : ''}`}>
+                  <button className="pl-outfit-pick" aria-pressed={s.outfit === `custom:${o.id}`} title={o.hasAlpha ? 'PNG พื้นโปร่งใส — วางทับในเครื่องได้' : 'ภาพถ่ายชุดจริง — ใช้เป็นภาพอ้างอิงให้ ChatGPT'} onClick={() => void selectShopOutfit(o)}>
+                    <img src={o.url} alt="" />
+                    <span>{o.label}</span>
+                    <small className={`pl-outfit-tag${o.hasAlpha ? ' alpha' : ''}`}>{o.hasAlpha ? 'วางทับได้' : 'ภาพอ้างอิง AI'}</small>
+                  </button>
+                  {s.outfit === `custom:${o.id}` && <i className="pl-tick">✓</i>}
+                  <button className="pl-outfit-del" aria-label={`ลบภาพชุด ${o.label}`} onClick={() => void removeShopOutfit(o)}>
+                    ✕
+                  </button>
+                </div>
+              ))}
+              {outfitCat !== null &&
+                outfitCat !== 'custom' &&
+                outfits
+                  .filter((t) => !photoTemplates.has(t.id))
+                  .map((t) => (
+                    <button key={t.id} className="pl-outfit slot" title={`ยังไม่มีภาพจริง — ${t.brief}`} onClick={() => void addShopOutfits({ category: t.category, label: t.label, templateId: t.id })}>
+                      <span className="pl-outfit-up">
+                        <Icon d={I.upload} size={22} />
+                      </span>
+                      <span>{t.label}</span>
+                      <small className="pl-outfit-tag none">ยังไม่มีภาพจริง</small>
+                    </button>
+                  ))}
+              <button className="pl-outfit slot add" onClick={() => void addShopOutfits(null)}>
+                <span className="pl-outfit-up">
+                  <Icon d={I.upload} size={26} />
+                </span>
+                <span>เพิ่มภาพชุดจริง</span>
+                <small className="pl-outfit-tag none">{outfitCat && outfitCat !== 'custom' ? `หมวด${OUTFIT_CATEGORIES.find((c) => c.id === outfitCat)?.label ?? ''}` : 'ชุดอื่น ๆ ของร้าน'}</small>
+              </button>
+              {outfitCat === null && !shopOutfits.length && <p className="pl-note">ยังไม่มีภาพชุดจริง — เลือกหมวด (เช่น ชุดข้าราชการ) แล้วคลิกช่องชุดที่ต้องการเพื่ออัปโหลดภาพชุดของร้าน</p>}
+            </div>
+            {selectedOutfit && (
+              <label className="pl-field">
+                <span>ชื่อชุด (ใช้ในบรีฟ)</span>
+                <input key={selectedOutfit.id} className="pl-input" defaultValue={selectedOutfit.label} maxLength={80} onBlur={(e) => renameShopOutfit(selectedOutfit, e.target.value)} aria-label="ชื่อชุด" />
+              </label>
+            )}
+            <div className="pl-row">
+              <button className="pl-btn small" onClick={() => void exportOutfits()}>
+                ส่งออกคลังชุด
+              </button>
+              <button className="pl-btn small" onClick={() => void importOutfits('file')()}>
+                นำเข้าคลังชุด
+              </button>
+              {user && (
+                <button className="pl-btn small" title="คลังชุดเดียวกับหน้า จัดภาพบุคคล" onClick={() => void importOutfits('server')()}>
+                  ดึงจากคลังชุดบนเซิร์ฟเวอร์
                 </button>
               )}
-              {outfits.map((o) => (
-                <button key={o.id} className={`pl-outfit${s.outfit === o.id ? ' on' : ''}`} aria-pressed={s.outfit === o.id} title={o.brief} onClick={() => set((p) => ({ ...p, outfit: o.id }))}>
-                  <img src={outfitThumbs[o.id]} alt="" />
-                  <span>{o.label}</span>
-                  {s.outfit === o.id && <i className="pl-tick">✓</i>}
-                </button>
-              ))}
-              {!outfits.length && outfitCat !== 'custom' && <p className="pl-note">ไม่พบชุดที่ค้นหา</p>}
             </div>
             <p className="pl-note">
-              ชุดจากคลังเป็นภาพตัวอย่างสำหรับ<b>บรีฟ AI</b> (เปลี่ยนชุดต้องใช้ AI สร้างภาพ) · <b>ชุดที่ร้านอัปโหลด</b> (PNG พื้นโปร่งใส) วางทับลำตัวในเครื่องได้จริง แล้วลากปรับใน "เปิดในหน้าออกแบบ"
+              ใช้<b>ภาพชุดจริงของร้านเท่านั้น</b> (ถ่ายชุดบนหุ่น/ไม้แขวน หน้าตรง แสงสว่าง) · ภาพถ่ายปกติ = <b>ภาพอ้างอิงให้ ChatGPT</b> สวมชุดนี้ให้ (แนบภาพคนเป็นภาพที่ 1 ภาพชุดเป็นภาพที่ 2) · <b>PNG พื้นโปร่งใส</b> = วางทับลำตัวในเครื่องได้ แล้วลากปรับในหน้าออกแบบ · คลังเก็บในเครื่องนี้ — ใช้ "ส่งออก/นำเข้า" ย้ายไปเครื่องอื่น
             </p>
           </Acc>
 
@@ -1085,6 +1234,15 @@ export function PhotoLab() {
               </li>
               <li>
                 <b>เปิด ChatGPT</b> แล้ววางบรีฟ พร้อม<b>แนบภาพต้นฉบับเอง</b>
+                {selectedOutfit && (
+                  <>
+                    {' '}
+                    เป็นภาพที่ 1 และ<b>ภาพชุดจริง "{selectedOutfit.label}"</b> เป็นภาพที่ 2{' '}
+                    <button className="pl-btn small" onClick={() => downloadBlob(selectedOutfit.blob, `natta-outfit${selectedOutfit.blob.type === 'image/png' ? '.png' : selectedOutfit.blob.type === 'image/webp' ? '.webp' : '.jpg'}`)}>
+                      ดาวน์โหลดภาพชุด
+                    </button>
+                  </>
+                )}
               </li>
               <li>
                 ดาวน์โหลดภาพที่ได้ แล้วกด <b>แนบภาพผลลัพธ์</b> (หรือ Ctrl/⌘ + V)

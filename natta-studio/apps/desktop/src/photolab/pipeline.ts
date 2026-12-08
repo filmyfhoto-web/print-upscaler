@@ -20,7 +20,7 @@ import {
 import { assets } from '../lib/assets';
 import { processImageBlob } from '../lib/imagetools';
 import { renderPreview } from '../editor/export';
-import { readAlphaMask } from './labdata';
+import { labDb, readAlphaMask } from './labdata';
 
 export interface LabRunResult {
   doc: DesignDocument;
@@ -65,7 +65,7 @@ function alphaBox(m: { mask: Uint8Array; width: number; height: number; natW: nu
   return { x, y, width: Math.min(m.natW - x, w * (1 + 2 * pad)), height: Math.min(m.natH - y, h * (1 + pad)) };
 }
 
-export async function runLabPipeline(input: { name: string; source: Blob; settings: PhotoLabSettings; onStep?: (label: string) => void }): Promise<LabRunResult> {
+export async function runLabPipeline(input: { name: string; source: Blob; settings: PhotoLabSettings; onStep?: (label: string) => void; /** ภาพต้นทางเป็นผลจาก ChatGPT (เปลี่ยนชุดแล้ว) */ usingAi?: boolean }): Promise<LabRunResult> {
   const s = input.settings;
   const notes: string[] = [];
   const steps: string[] = [];
@@ -112,8 +112,12 @@ export async function runLabPipeline(input: { name: string; source: Blob; settin
   const outfitId = s.outfit.startsWith('custom:') ? s.outfit.slice(7) : null;
   const backgroundImage = s.background.mode === 'custom' ? await asLabImage(s.background.customAssetId) : null;
   if (s.background.mode === 'custom' && !backgroundImage) notes.push('ยังไม่ได้อัปโหลดภาพฉากหลัง — ใช้พื้นขาว');
-  const outfit = await asLabImage(outfitId);
+  // ภาพชุดจริงที่เป็นภาพทึบ (ถ่ายชุดบนไม้แขวน/หุ่น) วางทับไม่ได้ — ใช้เป็นภาพอ้างอิงให้ ChatGPT เปลี่ยนชุด
+  const outfitMeta = outfitId ? await labDb.getOutfit(outfitId).catch(() => undefined) : undefined;
+  const overlay = !outfitMeta || outfitMeta.hasAlpha;
+  const outfit = overlay ? await asLabImage(outfitId) : null;
   if (outfit) notes.push('ชุดของร้านวางทับลำตัว — เปิดในหน้าออกแบบเพื่อลากปรับให้พอดีคอ');
+  else if (outfitId && !input.usingAi) notes.push(`ชุดจริง "${outfitMeta?.label ?? ''}" เป็นภาพทึบ วางทับไม่ได้ — สร้างบรีฟ AI แนบภาพคน + ภาพชุดให้ ChatGPT แล้วแนบผลกลับมา`);
 
   const doc = buildPhotoLabDocument({
     name: input.name,

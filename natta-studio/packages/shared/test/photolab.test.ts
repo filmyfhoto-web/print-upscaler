@@ -167,3 +167,19 @@ describe('photo lab composition', () => {
     expect(searchOutfits('', 'thai').every((o) => o.category === 'thai' || o.id === 'keep')).toBe(true);
   });
 });
+
+describe('real shop outfit photo in brief', () => {
+  it('numbers the attached images and copies the real outfit exactly, face from image 1', () => {
+    const b = buildPhotoLabBrief({ ...PHOTO_LAB_DEFAULTS, outfit: 'custom:local_abc' }, { width: 800, height: 1000 }, { outfitLabel: 'ปกติขาว (ชาย) ของร้าน' });
+    expect(b).toContain('ภาพที่ 1 = ภาพบุคคล');
+    expect(b).toContain('ภาพที่ 2 = ภาพชุดจริงของร้าน "ปกติขาว (ชาย) ของร้าน"');
+    expect(b).toMatch(/ห้ามเพิ่มหรือเดาเครื่องหมายเอง/);
+    expect(b).toMatch(/ใบหน้าและศีรษะใช้จากภาพที่ 1 เท่านั้น/);
+    expect(b).not.toContain('local_abc');
+  });
+  it('keeps old behaviour without a label', () => {
+    const b = buildPhotoLabBrief({ ...PHOTO_LAB_DEFAULTS, outfit: 'custom:x' });
+    expect(b).toContain('ภาพที่ 2 = ภาพชุดจริงของร้าน');
+    expect(buildPhotoLabBrief(PHOTO_LAB_DEFAULTS)).not.toContain('ภาพที่ 2');
+  });
+});

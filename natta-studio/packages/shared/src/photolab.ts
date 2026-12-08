@@ -416,7 +416,7 @@ function fillWords(f: Fill): string {
 }
 
 /** รวมค่าที่เลือกทั้งหมดเป็นบรีฟภาษาไทยสำหรับ ChatGPT — ไม่มีชื่อ/ข้อความของลูกค้า */
-export function buildPhotoLabBrief(s: PhotoLabSettings, img?: BriefImageInfo | null): string {
+export function buildPhotoLabBrief(s: PhotoLabSettings, img?: BriefImageInfo | null, opts: { outfitLabel?: string } = {}): string {
   const task = LAB_TASKS.find((t) => t.id === s.task);
   const w = labPx(s.size.widthMm, s.dpi);
   const h = labPx(s.size.heightMm, s.dpi);
@@ -427,6 +427,7 @@ export function buildPhotoLabBrief(s: PhotoLabSettings, img?: BriefImageInfo | n
   lines.push(`ประเภทงาน: ${task?.label ?? 'แต่งภาพบุคคล'}`);
   lines.push(`ขนาดงาน: ${sizeLabel} (${(s.size.widthMm / 10).toFixed(1)} × ${(s.size.heightMm / 10).toFixed(1)} ซม.) ${s.dpi} DPI = ${w} × ${h} พิกเซล อัตราส่วน ${aspectLabel(w, h)}`);
   if (img) lines.push(`ภาพต้นฉบับ: ${img.width} × ${img.height} พิกเซล`);
+  if (s.outfit.startsWith('custom:')) lines.push(`ภาพที่แนบ: ภาพที่ 1 = ภาพบุคคล (ต้นฉบับ) · ภาพที่ 2 = ภาพชุดจริงของร้าน${opts.outfitLabel ? ` "${opts.outfitLabel.slice(0, 80)}"` : ''}`);
   lines.push('');
   lines.push('กฎที่ห้ามละเมิด:');
   lines.push(`- ${FACE_OPTIONS[0]!.brief}`);
@@ -456,7 +457,10 @@ export function buildPhotoLabBrief(s: PhotoLabSettings, img?: BriefImageInfo | n
   }
 
   const outfit = OUTFIT_TEMPLATES.find((o) => o.id === s.outfit);
-  if (s.outfit.startsWith('custom:')) lines.push('เครื่องแต่งกาย: เปลี่ยนเป็นชุดตามภาพชุดที่แนบเพิ่ม ให้พอดีตัว คอเสื้อและไหล่เป็นธรรมชาติ');
+  if (s.outfit.startsWith('custom:'))
+    lines.push(
+      `เครื่องแต่งกาย: เปลี่ยนเป็นชุดตามภาพที่ 2 (ภาพชุดจริง${opts.outfitLabel ? ` "${opts.outfitLabel.slice(0, 80)}"` : ''}) ให้เหมือนทุกรายละเอียด — สี เนื้อผ้า ทรง ปก กระดุม ลาย และเครื่องหมายที่มีในภาพชุด ห้ามเพิ่มหรือเดาเครื่องหมายเอง ให้พอดีตัว คอเสื้อ ไหล่ และรอยพับผ้าเป็นธรรมชาติ ใบหน้าและศีรษะใช้จากภาพที่ 1 เท่านั้น`,
+    );
   else if (!outfit || outfit.id === 'keep') lines.push('เครื่องแต่งกาย: คงชุดเดิม (จัดปกเสื้อให้เรียบร้อยได้)');
   else lines.push(`เครื่องแต่งกาย: เปลี่ยนเป็น${outfit.label} — ${outfit.brief} ให้พอดีตัว คอเสื้อ ไหล่ และรอยพับผ้าเป็นธรรมชาติ`);
 

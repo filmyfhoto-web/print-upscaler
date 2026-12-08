@@ -25,3 +25,4 @@ export * from './textstyles';
 export * from './menu';
 export * from './photolab';
 export * from './photolab-outfits';
+export * from './signbrief';
