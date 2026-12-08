@@ -20,12 +20,14 @@ import {
   planPrintUpscale,
   upscaledSize,
   type PrintFit,
+  type UpscaleAutoResult,
 } from '@natta/shared';
 import { Modal, Field, NumberInput } from '../components/ui';
 import { useApp, reportError } from '../store/app';
 import { assets, type StoredAsset } from '../lib/assets';
 import { processAsset } from '../lib/imagetools';
 import { pickFile } from '../lib/platform';
+import { analyseForUpscale } from '../lib/upscale-analyse';
 
 /** ภาพใหญ่กว่านี้ AI ไม่ขยาย (ตรงกับค่าเริ่มต้นของ engine: NATTA_AI_UPSCALE_MAX_MP) */
 const AI_MAX_MP = 4;
@@ -85,6 +87,8 @@ interface Saved {
   /** ตัวเลือกเก็บรายละเอียด (รูปถ่าย / ป้าย) */
   tune: UpscaleTune;
   signTune: UpscaleTune;
+  /** อัตโนมัติ: เลือกรูปแล้ววิเคราะห์ ตั้งค่า และขยายให้ทันที */
+  auto: boolean;
 }
 const DEFAULTS: Saved = {
   kind: 'photo',
@@ -109,6 +113,7 @@ const DEFAULTS: Saved = {
   signPreserve: false,
   tune: defaultUpscaleTune('photo'),
   signTune: defaultUpscaleTune('sign'),
+  auto: true,
 };
 function loadSaved(): Saved {
   try {
@@ -139,6 +144,13 @@ export function UpscaleDialog() {
   /** หลังสร้างงานพิมพ์: เปิดเครื่องมือแก้ต่อให้ทันที (ทุกอย่างเป็นเครื่องมือจริงในโปรแกรม) */
   const [next, setNext] = useState<NextStep>('none');
   const [logo, setLogo] = useState<File | null>(null);
+  /** ผลวิเคราะห์ภาพล่าสุด (โหมดอัตโนมัติ) */
+  const [autoInfo, setAutoInfo] = useState<{ photoId: string; r: UpscaleAutoResult } | null>(null);
+  /** รูปที่รอขยายอัตโนมัติ (ขยายครั้งเดียวหลังตั้งค่าเสร็จ) */
+  const [autoRunFor, setAutoRunFor] = useState<string | null>(null);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  /** ประเภทงานที่ส่งมาจาก "ทำอะไรกับภาพนี้" — ใช้กับรูปแรกเท่านั้น */
+  const forcedKind = useRef<{ assetId?: string; kind?: Kind }>({});
 
   const sign = cfg.kind === 'sign';
   const tooBigForAi = !!photo && photo.width * photo.height > AI_MAX_MP * 1e6;
@@ -188,13 +200,33 @@ export function UpscaleDialog() {
       : SIGN_SIZES.find((p) => p.id === cfg.signSizeId)?.label
     : (PRINT_PHOTO_SIZES.find((p) => p.id === cfg.sizeId)?.label ?? `${cfg.wMm}×${cfg.hMm} มม.`);
 
-  const loadImg = (url: string, ref: React.MutableRefObject<HTMLImageElement | null>) => {
+  const loadImg = (url: string, ref: React.MutableRefObject<HTMLImageElement | null>, onLoad?: (img: HTMLImageElement) => void) => {
     const img = new Image();
     img.onload = () => {
       ref.current = img;
       setLoaded((n) => n + 1);
+      onLoad?.(img);
     };
     img.src = url;
+  };
+
+  /** วิเคราะห์ภาพในเครื่อง → ตั้งประเภทงาน/รักษาใบหน้า/ความแรง/เก็บรายละเอียด → ขยายให้ทันที */
+  const autoSetup = (a: StoredAsset, img: HTMLImageElement) => {
+    if (!cfg.auto) return;
+    try {
+      const f = forcedKind.current;
+      const r = analyseForUpscale(img, a.mime, f.assetId === a.id ? f.kind : undefined);
+      setAutoInfo({ photoId: a.id, r });
+      setCfg((c) =>
+        r.kind === 'sign'
+          ? { ...c, kind: 'sign', method: 'ai', signPreserve: r.preserve, signStrength: r.strength, signTune: { ...c.signTune, ...r.tune } }
+          : { ...c, kind: 'photo', method: 'ai', preserve: r.preserve, strength: r.strength, tune: { ...c.tune, ...r.tune } },
+      );
+      setAutoRunFor(a.id);
+    } catch (e) {
+      // วิเคราะห์ไม่ได้ (เช่น เบราว์เซอร์ไม่ให้อ่านพิกเซล) — ใช้ค่าที่ตั้งไว้เดิม ผู้ใช้กดขยายเองได้
+      console.warn('วิเคราะห์ภาพอัตโนมัติไม่สำเร็จ', e);
+    }
   };
 
   const useFile = async (f: File | Blob | undefined, name = 'ภาพ') => {
@@ -213,12 +245,15 @@ export function UpscaleDialog() {
     setResult(null);
     outRef.current = null;
     imgRef.current = null;
-    loadImg(a.url, imgRef);
+    setAutoInfo(null);
+    setAutoRunFor(null);
+    loadImg(a.url, imgRef, (img) => autoSetup(a, img));
   }
   // เปิดจาก "ทำอะไรกับภาพนี้": ภาพและประเภทงานส่งมาให้แล้ว
   const initial = useApp((s) => s.dialogProps as { assetId?: string; kind?: Kind });
   useEffect(() => {
     if (initial.kind) set({ kind: initial.kind });
+    forcedKind.current = { assetId: initial.assetId, kind: initial.kind };
     if (!initial.assetId) return;
     let alive = true;
     void assets
@@ -276,6 +311,15 @@ export function UpscaleDialog() {
       setWorking(null);
     }
   };
+
+  // โหมดอัตโนมัติ: ตั้งค่าเสร็จ (key ใหม่แล้ว) → ขยายครั้งเดียว · ภาพละเอียดพอแล้วไม่ต้องขยาย
+  useEffect(() => {
+    if (!autoRunFor || !photo || autoRunFor !== photo.id || working) return;
+    setAutoRunFor(null);
+    if (current || scale <= 1 || overOutput) return;
+    void run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoRunFor, photo, working, key]);
 
   // ----- ภาพเทียบก่อน/หลัง -----
   useEffect(() => {
@@ -496,6 +540,29 @@ export function UpscaleDialog() {
         </div>
 
         <div className="idphoto-side">
+          <div className={`auto-box${cfg.auto ? ' on' : ''}`}>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={cfg.auto}
+                onChange={(e) => {
+                  set({ auto: e.target.checked });
+                  if (e.target.checked && photo && imgRef.current && !working) autoSetup(photo, imgRef.current);
+                }}
+              />
+              <b>อัตโนมัติ</b>
+              <span className="muted small">— เลือกรูปแล้วระบบดูภาพ ตั้งค่า และขยายให้ทันที</span>
+            </label>
+            {cfg.auto && autoInfo && photo && autoInfo.photoId === photo.id && (
+              <ul className="auto-reasons">
+                {autoInfo.r.reasons.map((t) => (
+                  <li key={t}>{t}</li>
+                ))}
+                <li>ความแรง AI {Math.round(autoInfo.r.strength * 100)}%</li>
+              </ul>
+            )}
+            {cfg.auto && <p className="muted small">วิเคราะห์ในเครื่อง ไม่ส่งรูปออกไป · ตั้งไม่ตรงใจ เปลี่ยนประเภทงาน/ตัวเลือกด้านล่างแล้วกด "ขยายภาพ" ใหม่</p>}
+          </div>
           <Field label="ประเภทงาน">
             <div className="seg pills">
               <button className={!sign ? 'on' : ''} onClick={() => set({ kind: 'photo' })}>
@@ -719,6 +786,13 @@ export function UpscaleDialog() {
             </div>
           )}
 
+          {cfg.auto && !showAdvanced && (
+            <button className="btn link" onClick={() => setShowAdvanced(true)}>
+              ปรับละเอียดเอง (วิธีขยาย · รักษาใบหน้า · ความแรง AI · เก็บรายละเอียด) ▾
+            </button>
+          )}
+          {(!cfg.auto || showAdvanced) && (
+          <>
           {!signSharpen && (
           <Field label="วิธีขยาย">
             <div className="seg pills">
@@ -780,6 +854,8 @@ export function UpscaleDialog() {
             </>
           )}
           {method === 'lanczos' && <p className="muted small">ขยายแบบคำนวณ ไม่สร้างรายละเอียดใหม่ ใบหน้าไม่เปลี่ยน แต่ภาพจะนุ่ม/เบลอเมื่อขยายมาก</p>}
+          </>
+          )}
         </div>
       </div>
     </Modal>

@@ -1067,3 +1067,9 @@ textarea.pl-input { resize: vertical; }
 .check.tune { padding: 4px 6px; border: 1px solid var(--line, #d9dee5); border-radius: 6px; font-size: 12px; line-height: 1.3; }
 .check.tune.on { border-color: var(--blue, #3f82c4); background: color-mix(in srgb, var(--blue, #3f82c4) 8%, transparent); }
 .check.tune input:disabled + span { opacity: 0.5; }
+/* ขยายภาพ: โหมดอัตโนมัติ */
+.auto-box { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--line, #d9dee5); border-radius: 8px; }
+.auto-box.on { border-color: var(--blue, #3f82c4); background: color-mix(in srgb, var(--blue, #3f82c4) 6%, transparent); }
+.auto-box .check { flex-wrap: wrap; }
+.auto-reasons { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.5; }
+.btn.link { background: none; border: none; padding: 2px 0; color: var(--blue, #3f82c4); text-align: left; cursor: pointer; font-size: 12px; }

@@ -9,6 +9,7 @@ export * from './api';
 export * from './modules';
 export * from './idphoto';
 export * from './upscale';
+export * from './upscale-auto';
 export * from './textreplace';
 export * from './imposition';
 export * from './batch';

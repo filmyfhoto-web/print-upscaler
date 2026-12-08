@@ -697,6 +697,11 @@
   - **ล้างรอยแตก** (เบลอเฉพาะ Cb/Cr) · **ล้างเม็ดสกรีน** (เบลอ 1 px ก่อนขยาย) · **เพิ่มความคม** · **สีพิมพ์สด** (ความอิ่มสี ×1.12 + คอนทราสต์เล็กน้อย, ยังเป็น RGB)
   - วัดกับป้ายทดสอบ (ภาพ 400×250 JPEG q70 → ×4 เทียบภาพจริง 1600×1000): สีกรมท่าในตัวหนังสือ ΔE 20.8 → 13.5, เหลือง 11.3 → 7.5, น้ำเงิน 1.8 → 0.2, PSNR 26.8 → 27.5 dB · ขอบไม่มีวงสีเข้มรอบตัวหนังสือเหลืองบนแดงแบบเดิม
   - หน้าขยายภาพ: กลุ่ม "เก็บรายละเอียด" 6 ตัวเลือก (ค่าเริ่มต้น ป้าย = คงสีเดิม + ป้าย/ตัวหนังสือ, รูปถ่าย = คงสีเดิม) · ขอบคมแบบกราฟิกปิดอัตโนมัติเมื่อติ๊ก "รักษาใบหน้าเดิม" · ส่งผ่าน op `upscaleAi.tune` (เซิร์ฟเวอร์ตรวจด้วย zod)
+- **ขยายภาพ: โหมดอัตโนมัติ (ค่าเริ่มต้น) — เลือกรูปแล้วไม่ต้องตั้งอะไร** (`packages/shared/src/upscale-auto.ts`, `apps/desktop/src/lib/upscale-analyse.ts`)
+  - วิเคราะห์ภาพในเครื่อง (ไม่ส่งรูปออกไป): สัดส่วนพื้นสีเรียบ, สีหลัก 16 สีครอบคลุมภาพเท่าไร, โทนผิวคนในบริเวณไล่ระดับนุ่ม, รอยบล็อก JPEG 8×8 (จากส่วนกลางภาพขนาดจริง)
+  - ตั้งให้: ประเภทงาน (ป้าย/รูปถ่าย) · รักษาใบหน้าเดิมเมื่อพบผิวคน · ความแรง AI (ป้าย 100%, มีคน 50–60%, รูปถ่ายอื่น 70%) · เก็บรายละเอียด (คงสีเดิม + ขอบคมแบบป้าย หรือ ล้างรอยแตกในรูปถ่าย JPEG) → **ขยายให้ทันที** แล้วแสดงเหตุผลสั้น ๆ ว่าเลือกอะไรเพราะอะไร
+  - ตัวเลือกละเอียด (วิธีขยาย/ความแรง/เก็บรายละเอียด) ซ่อนไว้ใต้ "ปรับละเอียดเอง" · ปิดโหมดอัตโนมัติได้ (จำค่าไว้) · เปิดจาก "ทำอะไรกับภาพนี้" ใช้ประเภทงานที่เลือกมา
+  - ทดสอบ e2e (ไม่กดอะไรหลังเลือกรูป): ป้าย 400×250 → ป้าย/กราฟิก AI 100% ขอบคม ×4 เสร็จใน ~3 วินาที · รูปบุคคล JPEG 400×600 → รูปถ่าย รักษาใบหน้า 50% ล้างรอยแตก ×4 ~6 วินาที (เครื่องพัฒนา)
 
 ### ยังไม่มี / ข้อจำกัด (ตามจริง)
 - **AI แต่งภาพบุคคลยังไม่เคยทดสอบกับ Key จริง** — สภาพแวดล้อมพัฒนาออกไป api.openai.com ไม่ได้ ทดสอบด้วยผู้ให้บริการจำลองใน test/e2e (ความสว่างหลังลงสีตรงต้นฉบับ, พิกเซลวัตถุหลังตัดเป็นของเดิม, ภาพไม่มีคน → ปฏิเสธ) · คุณภาพชุด/สีจริงขึ้นกับโมเดล AI
@@ -706,9 +711,10 @@
 - เส้น spot CutContour มีเฉพาะ PDF (PNG/JPG/TIFF ไม่มี spot) · ภาพยังเป็น raster ตาม DPI · ยังไม่ได้ทดสอบกับเครื่องพิมพ์-ตัดจริง (บางรุ่นใช้ชื่อ spot อื่น)
 - ประมวลผลหลายภาพยังทำทีละภาพ ต้องเปิดหน้าต่างไว้
 - เก็บรายละเอียด: กู้รายละเอียดที่ไม่มีในภาพเดิมไม่ได้ — ตัวหนังสือเล็กกว่า ~12 px AI ยังอาจเดาเป็นตัวอื่น (ลดความแรง หรือใช้ "แก้ข้อความในภาพ"), สีของเส้นบางที่ JPEG ทำหายกลับมาได้บางส่วน · ประมวลผลหลายภาพยังไม่มีตัวเลือกเก็บรายละเอียด · ใช้หน่วยความจำ/เวลาเพิ่ม (ภาพ 4 ล้านพิกเซล ×4 ใช้เวลาเพิ่มราว 30–60 วินาที — ประมาณจากการวัดภาพเล็ก)
+- โหมดอัตโนมัติเป็นการเดาจากสถิติภาพ ไม่ใช่ระบบตรวจจับใบหน้า — ภาพป้ายที่มีรูปคนเล็ก ๆ อาจถูกจัดเป็นรูปถ่าย/รักษาใบหน้า, ภาพกราฟิกสีผิว (เช่นพื้นส้มอ่อนไล่สี) อาจถูกนับเป็นผิวคน (ทางปลอดภัย: AI แรงน้อยลง) · ไม่เลือกขนาดป้าย/กระดาษให้ (ใช้ค่าที่ตั้งไว้ล่าสุด ป้ายไม่กรอกขนาด = ×4) · เปลี่ยนค่าเองแล้วต้องกด "ขยายภาพ" ใหม่ · ประมวลผลหลายภาพยังไม่มีโหมดอัตโนมัติ
 
 ### แก้ไขไฟล์
-- ใหม่: `packages/shared/src/apilevel.ts`, `packages/shared/src/portrait-ai.ts`, `packages/shared/src/cutcontour.ts`, `packages/engine/src/portraitops.ts`, `packages/engine/src/fidelity.ts`, `packages/engine/test/fidelity.test.ts`, `apps/server/src/ai/portrait.ts`, `apps/desktop/src/components/ServerOutdatedBanner.tsx`, `apps/desktop/src/lib/login-hints.ts`, `apps/desktop/test/login-hints.test.ts`,
+- ใหม่: `packages/shared/src/apilevel.ts`, `packages/shared/src/portrait-ai.ts`, `packages/shared/src/cutcontour.ts`, `packages/engine/src/portraitops.ts`, `packages/engine/src/fidelity.ts`, `packages/engine/test/fidelity.test.ts`, `apps/server/src/ai/portrait.ts`, `apps/desktop/src/components/ServerOutdatedBanner.tsx`, `apps/desktop/src/lib/login-hints.ts`, `apps/desktop/test/login-hints.test.ts`, `packages/shared/src/upscale-auto.ts`, `packages/shared/test/upscale-auto.test.ts`, `apps/desktop/src/lib/upscale-analyse.ts`,
   `packages/shared/test/apilevel.test.ts`, `packages/shared/test/portrait-ai.test.ts`, `packages/shared/test/cutcontour.test.ts`, `packages/engine/test/portraitops.test.ts`
 - แก้: `packages/shared/src/{index,api,photolab,imposition,batch,modules}.ts`, `packages/shared/src/signlayers.ts`, `packages/shared/test/{photolab,batch,signlayers}.test.ts`, `packages/engine/src/{index,imageops,restore,pdf,superres}.ts`, `packages/engine/test/{engine,superres}.test.ts`, `packages/shared/src/upscale.ts`,
   `apps/server/src/{app,config,index}.ts`, `apps/server/src/routes/ai.ts`, `apps/server/test/api.test.ts`,
