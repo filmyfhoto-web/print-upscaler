@@ -199,3 +199,45 @@ export async function whiteBalance(input: Buffer, strength = 1): Promise<Buffer>
   if (!hasAlpha) img = img.removeAlpha();
   return img.png().toBuffer();
 }
+
+/** พิกเซลนี้เป็นโทนผิวหรือไม่ (YCbCr แบบกว้าง ใช้ได้กับผิวเอเชีย) */
+export function isSkinTone(r: number, g: number, b: number): boolean {
+  const y = 0.299 * r + 0.587 * g + 0.114 * b;
+  const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+  const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+  return y > 45 && cb >= 77 && cb <= 127 && cr >= 133 && cr <= 173;
+}
+
+/**
+ * ปรับผิวเนียน (ฟิลเตอร์ในเครื่อง ไม่ใช้ AI ไม่สร้างใบหน้าใหม่)
+ * เบลอเฉพาะบริเวณโทนผิว แล้วผสมกลับไม่เกิน 75% ให้ยังเห็นเนื้อผิวจริง — ตา คิ้ว ปาก ผม (ไม่ใช่โทนผิว) แทบไม่ถูกแตะ
+ */
+export async function smoothSkin(input: Buffer, strength = 0.6): Promise<Buffer> {
+  const { data, info } = await sharp(input, { limitInputPixels: false }).rotate().ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { width, height } = info;
+  const n = width * height;
+  const rgb = Buffer.alloc(n * 3);
+  const mask = Buffer.alloc(n);
+  for (let i = 0; i < n; i++) {
+    const r = data[i * 4]!;
+    const g = data[i * 4 + 1]!;
+    const b = data[i * 4 + 2]!;
+    rgb[i * 3] = r;
+    rgb[i * 3 + 1] = g;
+    rgb[i * 3 + 2] = b;
+    mask[i] = data[i * 4 + 3]! > 8 && isSkinTone(r, g, b) ? 255 : 0;
+  }
+  const sigma = Math.max(1.5, Math.min(width, height) / 260);
+  const [blur, soft] = await Promise.all([
+    sharp(rgb, { raw: { width, height, channels: 3 } }).blur(sigma).raw().toBuffer(),
+    sharp(mask, { raw: { width, height, channels: 1 } }).blur(Math.max(1, sigma * 1.5)).extractChannel(0).raw().toBuffer(),
+  ]);
+  const k = Math.max(0, Math.min(1, strength)) * 0.75;
+  const out = Buffer.from(data);
+  for (let i = 0; i < n; i++) {
+    const w = (soft[i]! / 255) * k;
+    if (w <= 0.002) continue;
+    for (let c = 0; c < 3; c++) out[i * 4 + c] = Math.round(rgb[i * 3 + c]! * (1 - w) + blur[i * 3 + c]! * w);
+  }
+  return sharp(out, { raw: { width, height, channels: 4 } }).png().toBuffer();
+}

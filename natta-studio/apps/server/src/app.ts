@@ -6,6 +6,7 @@ import type { Db } from './db';
 import type { AppContext } from './context';
 import { requireAuth } from './auth';
 import { errorHandler } from './http';
+import { API_LEVEL } from '@natta/shared';
 import { authRoutes } from './routes/auth';
 import { assetRoutes } from './routes/assets';
 import { projectRoutes } from './routes/projects';
@@ -70,7 +71,14 @@ export function createApp(deps: AppDeps) {
     } catch {
       dbOk = false;
     }
-    res.status(dbOk ? 200 : 503).json({ ok: dbOk, service: 'natta-ai-design-studio', version: '0.1.0' });
+    res.status(dbOk ? 200 : 503).json({
+      ok: dbOk,
+      service: 'natta-ai-design-studio',
+      version: '0.1.0',
+      apiLevel: API_LEVEL,
+      // Render ใส่ RENDER_GIT_COMMIT ให้อัตโนมัติ — ใช้ดูว่า Deploy รุ่นไหนอยู่
+      commit: (process.env.RENDER_GIT_COMMIT ?? process.env.GIT_COMMIT ?? '').slice(0, 7) || undefined,
+    });
   });
 
   // Feature Flags ของโมดูล (ไม่ต้องเข้าสู่ระบบ — ไม่มีข้อมูลลับ)
@@ -84,7 +92,7 @@ export function createApp(deps: AppDeps) {
   app.use('/api', aiRoutes(ctx));
   app.use('/api', settingsRoutes(ctx));
   app.use('/api', (_req, res) => {
-    res.status(404).json({ error: 'ไม่พบ API นี้' });
+    res.status(404).json({ error: 'ไม่พบ API นี้', code: 'api_not_found', apiLevel: API_LEVEL });
   });
   app.use(errorHandler);
   return { app, ctx };

@@ -8,3 +8,4 @@ export * from './superres';
 export * from './textregion';
 export * from './vectorize';
 export * from './restore';
+export * from './portraitops';

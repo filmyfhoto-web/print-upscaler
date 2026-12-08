@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { PublicUser } from '@natta/shared';
+import { outdatedServerMessage, serverApiLevel, type PublicUser } from '@natta/shared';
 import { Modal, Field } from '../components/ui';
 import { useApp, reportError } from '../store/app';
 import { api } from '../lib/api';
@@ -83,7 +83,9 @@ export function SettingsDialog() {
     api.setBaseUrl(server);
     try {
       const h = await api.health();
-      setHealth(`✓ เชื่อมต่อได้ (เวอร์ชัน ${h.version})`);
+      const old = outdatedServerMessage(h);
+      const tag = `API ระดับ ${serverApiLevel(h)}${h.commit ? ` · commit ${h.commit}` : ''}`;
+      setHealth(old ? `⚠ เชื่อมต่อได้ (${tag}) — ${old}` : `✓ เชื่อมต่อได้ (${tag} · ตรงกับหน้าจอนี้)`);
     } catch (e) {
       setHealth(`✗ ${(e as Error).message}`);
     }

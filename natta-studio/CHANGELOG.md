@@ -667,3 +667,37 @@
 - รวม V4.2–V4.5 (Photo Lab, ออกแบบป้ายจากภาพอ้างอิง, AI ออกแบบภาพป้ายในโปรแกรม + แยกเลเยอร์ + แถบ AI ปรับงาน, ตั้งค่า AI ในโปรแกรม, แถบขวาใหม่) เข้า `main` ตามที่เจ้าของร้านอนุญาต (PR #2)
 - แอปเดสก์ท็อปเวอร์ชัน 4.5.0 (ไฟล์ติดตั้งยังไม่ได้ลงนาม code signing เหมือนเดิม)
 - หลังขึ้นระบบ: ผู้ดูแลเข้า "ตั้งค่า AI" ใส่ OpenAI API Key แล้วกดทดสอบการเชื่อมต่อ — ฟังก์ชัน AI สร้างภาพยังไม่เคยทดสอบกับ Key จริง
+
+## V4.6.0 — AI แต่งภาพบุคคล (ใบหน้าเดิม) · ตรวจรุ่นเซิร์ฟเวอร์ · เส้นไดคัท spot CutContour · ขยายหลายภาพ (2026-12-08)
+
+### เพิ่ม
+- **ตรวจรุ่นเซิร์ฟเวอร์ (API level 6)** — แก้ปัญหา "ไม่พบ API นี้" ที่เกิดเมื่อหน้าเว็บใหม่แต่ natta-studio-api ยังไม่ Deploy
+  - `/api/health` ส่ง `apiLevel` และ `commit` · API ที่ไม่มีตอบ `code: "api_not_found"` พร้อม `apiLevel`
+  - แอปขึ้นแถบเตือนด้านบนเมื่อเซิร์ฟเวอร์เก่ากว่า (ตรวจตอนเปิดและทุก 5 นาที · ปุ่ม "ตรวจอีกครั้ง") และข้อความผิดพลาด 404 บอกวิธีแก้ (Render → natta-studio-api → Manual Deploy) · หน้าเชื่อมต่อเซิร์ฟเวอร์แสดงระดับ API และ commit
+- **AI แต่งภาพบุคคล / สินค้า (ใบหน้าเดิมเสมอ)** — `POST /api/ai/portrait` (ต้องเข้าสู่ระบบ + ติ๊กยินยอมส่งรูป `sendPhotosToAi` · ผ่านเพดานงบ + บันทึก `ai_usage`)
+  - **เปลี่ยนชุด** (ชุดในตัว 49 แบบ / ภาพชุดของร้านเป็นแบบ / พิมพ์รายละเอียดเพิ่ม): หาศีรษะจากหน้ากาก MODNet ในเครื่อง → ส่งหน้ากากให้ AI แก้เฉพาะใต้คอ → นำผลมาประกอบโดยใช้**พิกเซลเดิม**ตั้งแต่คอขึ้นไป (ไล่ขอบนุ่ม) · หาศีรษะไม่เจอ = ปฏิเสธ (422) ก่อนเรียก AI ไม่เสียเงิน
+  - **ลงสีภาพขาวดำ**: ใช้ความสว่าง (Y) จากภาพเดิมทุกพิกเซล รับเฉพาะสี (Cb/Cr) จาก AI และย่อสีที่ล้นช่วงแทนการตัดค่า → รายละเอียด/ใบหน้าไม่เปลี่ยน
+  - **ตัดสิ่งของออกจากฉาก**: AI แทนฉากหลังด้วยสีคีย์ (เลือกสีที่ภาพมีน้อยที่สุด เขียว/บานเย็น/น้ำเงิน) → คำนวณขอบ → ตัดจาก**พิกเซลต้นฉบับ**
+  - ใช้ได้ที่: แถบคุณสมบัติภาพ → "AI แต่งภาพบุคคล / สินค้า" · หน้าจัดภาพบุคคล (รับปริญญา/เปลี่ยนชุด/หน้าศพ) → "สวมชุดด้วย AI" + "ใช้ภาพต้นฉบับ" · PHOTO LAB → "ทำด้วย AI ในโปรแกรม" (ชุด + ลงสี)
+- **ปรับผิวเนียนในเครื่อง** (`smoothSkin`): หน้ากากโทนผิว YCbCr + เบลอ ผสมไม่เกิน 75% ไม่ใช้ AI ไม่สร้างหน้าใหม่ — ใช้ในงานด่วน PHOTO LAB และตัวเลือกใหม่ในประมวลผลหลายภาพ
+- **เส้นไดคัทสติกเกอร์ใน PDF เป็นสี spot `CutContour`**: เลเยอร์ชื่อขึ้นต้น "CutContour" → เส้นเวกเตอร์ (M/L/C) ColorSpace Separation (/DeviceCMYK บานเย็น 100%) overprint 0.25 pt · ไม่เรนเดอร์ลงภาพ · ตัวเลือกในหน้าส่งออก PDF (ค่าเริ่มต้นเปิด)
+  - **จัดหน้าพิมพ์จากงานที่เปิดอยู่**: เส้นไดคัทตามไปทุกชิ้น (หมุนตามชิ้นที่หมุน)
+- **ขยายหลายภาพพร้อมกัน**: ปุ่มในหน้าขยายภาพ → ไปหน้าประมวลผลหลายภาพ ตั้ง ×2 + ความแรงตามที่เลือก · ประมวลผลหลายภาพเพิ่ม "ปรับผิวหน้าให้เนียน"
+
+### ยังไม่มี / ข้อจำกัด (ตามจริง)
+- **AI แต่งภาพบุคคลยังไม่เคยทดสอบกับ Key จริง** — สภาพแวดล้อมพัฒนาออกไป api.openai.com ไม่ได้ ทดสอบด้วยผู้ให้บริการจำลองใน test/e2e (ความสว่างหลังลงสีตรงต้นฉบับ, พิกเซลวัตถุหลังตัดเป็นของเดิม, ภาพไม่มีคน → ปฏิเสธ) · คุณภาพชุด/สีจริงขึ้นกับโมเดล AI
+- เปลี่ยนชุดต้องเห็นศีรษะ-ไหล่ชัด (คนเดียว) · ขอบคอระหว่างพิกเซลเดิมกับชุดใหม่อาจต้องตรวจ · ไม่ใช่ระบบตรวจจับใบหน้า (ประมาณจากรูปร่าง)
+- **ไม่มี "ซ่อมใบหน้าเบลอ" แบบสร้างหน้าใหม่ (GFPGAN/CodeFormer) โดยตั้งใจ** — ขัดกฎ "ห้ามสร้างใบหน้าคนจริงใหม่"
+- แต่งหน้า / ทรงผม / อมยิ้ม / ท่าทาง ยังทำในโปรแกรมไม่ได้ (ใช้บรีฟ ChatGPT เหมือนเดิม)
+- เส้น spot CutContour มีเฉพาะ PDF (PNG/JPG/TIFF ไม่มี spot) · ภาพยังเป็น raster ตาม DPI · ยังไม่ได้ทดสอบกับเครื่องพิมพ์-ตัดจริง (บางรุ่นใช้ชื่อ spot อื่น)
+- ประมวลผลหลายภาพยังทำทีละภาพ ต้องเปิดหน้าต่างไว้
+
+### แก้ไขไฟล์
+- ใหม่: `packages/shared/src/apilevel.ts`, `packages/shared/src/portrait-ai.ts`, `packages/shared/src/cutcontour.ts`, `packages/engine/src/portraitops.ts`, `apps/server/src/ai/portrait.ts`, `apps/desktop/src/components/ServerOutdatedBanner.tsx`,
+  `packages/shared/test/apilevel.test.ts`, `packages/shared/test/portrait-ai.test.ts`, `packages/shared/test/cutcontour.test.ts`, `packages/engine/test/portraitops.test.ts`
+- แก้: `packages/shared/src/{index,api,photolab,imposition,batch,modules}.ts`, `packages/shared/test/{photolab,batch}.test.ts`, `packages/engine/src/{index,imageops,restore,pdf}.ts`, `packages/engine/test/engine.test.ts`,
+  `apps/server/src/app.ts`, `apps/server/src/routes/ai.ts`, `apps/server/test/api.test.ts`,
+  `apps/desktop/src/{App.tsx,styles.css}`, `apps/desktop/src/lib/{api,imagetools,platform}.ts`, `apps/desktop/electron/main.ts`, `apps/desktop/src/editor/export.ts`, `apps/desktop/src/components/PropertiesPanel.tsx`,
+  `apps/desktop/src/dialogs/{AccountDialogs,PortraitDialog,ExportDialog,ImpositionDialog,DieCutDialog,BatchDialog,UpscaleDialog,RestoreDialog}.tsx`, `apps/desktop/src/photolab/PhotoLab.tsx`, `apps/desktop/package.json`,
+  `README.md`, `docs/USER_GUIDE.md`, `docs/GO_LIVE.md`, `CHANGELOG.md`
+- ไม่มี migration ฐานข้อมูล · ไม่เปลี่ยน `render.yaml` · ไม่แตะระบบ NATTA GROUP / print-upscaler เดิม

@@ -219,7 +219,7 @@ export function DieCutDialog() {
     const backing: ShapeLayer | null = cfg.backing ? { ...base, id: newId('shp'), name: 'ขอบขาวสติกเกอร์', fill: '#FFFFFF', stroke: null, strokeWidth: 0 } : null;
     try {
       await ed.addDieCut(layer.id, cut, backing);
-      useApp.getState().toast('success', `เพิ่มเส้นไดคัท ${loops.length} เส้นแล้ว — ซ่อนเลเยอร์เส้นไดคัทก่อนส่งออกไฟล์พิมพ์`);
+      useApp.getState().toast('success', `เพิ่มเส้นไดคัท ${loops.length} เส้นแล้ว — ส่งออก PDF แล้วเส้นนี้เป็นสี spot CutContour (ไม่พิมพ์ลงภาพ)`);
       close();
     } catch (e) {
       reportError(e);
@@ -323,7 +323,7 @@ export function DieCutDialog() {
             <p className="muted small">
               เส้นไดคัทเป็นเลเยอร์เส้น (path) แยกชื่อ "CutContour" เหนือภาพ — ส่งออก SVG ได้เป็นเวกเตอร์ หรือกด "ดาวน์โหลดเส้นไดคัท" ได้ไฟล์ที่มีเฉพาะเส้นตัด
               <br />
-              ไฟล์ PDF/PNG ที่ส่งออกเป็นภาพตาม DPI และจะพิมพ์เส้นนี้ออกมาด้วย — ซ่อนเลเยอร์เส้นไดคัทก่อนส่งออกไฟล์พิมพ์ (ยังไม่มี spot color ใน PDF)
+              ส่งออก PDF: เส้นนี้เป็นเส้นเวกเตอร์สี spot "CutContour" แยกจากภาพ (ไม่พิมพ์ลงภาพ) — ไฟล์ PNG/JPG/TIFF จะมีเส้นนี้ในภาพ ให้ซ่อนเลเยอร์ก่อนส่งออก · อย่าเปลี่ยนชื่อเลเยอร์ (ต้องขึ้นต้นด้วย CutContour) · จัดหน้าพิมพ์จากงานนี้ เส้นไดคัทจะถูกวางให้ทุกชิ้น
             </p>
           </div>
           <div className="stamp-preview">

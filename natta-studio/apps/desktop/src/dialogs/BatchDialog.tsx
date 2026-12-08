@@ -52,7 +52,8 @@ async function encode(blob: Blob, s: BatchSettings): Promise<{ blob: Blob; width
 /** Print Studio → ประมวลผลหลายภาพ: ตั้งค่าครั้งเดียว ใช้กับทุกภาพ แล้วบันทึกลงโฟลเดอร์ (แอปเดสก์ท็อป) หรือดาวน์โหลด ZIP (เว็บ) */
 export function BatchDialog() {
   const close = useApp((s) => s.closeDialog);
-  const [s, setS] = useState<BatchSettings>(loadSaved);
+  const preset = useApp((st) => st.dialogProps.preset as Partial<BatchSettings> | undefined);
+  const [s, setS] = useState<BatchSettings>(() => ({ ...loadSaved(), ...(preset ?? {}) }));
   const set = (p: Partial<BatchSettings>) => setS((c) => ({ ...c, ...p }));
   useEffect(() => localStorage.setItem(LS_KEY, JSON.stringify(s)), [s]);
   const [items, setItems] = useState<Item[]>([]);
@@ -248,6 +249,9 @@ export function BatchDialog() {
               [3, 'มาก'],
             ], (v) => set({ denoise: v }))}
           </Field>
+          <label className="check" title="ผสมเฉพาะบริเวณโทนผิวให้เนียนขึ้น ทำในเครื่อง ไม่ส่งรูปออก และไม่สร้างใบหน้าใหม่">
+            <input type="checkbox" checked={s.skinSmooth} disabled={running} onChange={(e) => set({ skinSmooth: e.target.checked })} /> ปรับผิวหน้าให้เนียน (ในเครื่อง ไม่สร้างหน้าใหม่)
+          </label>
           <Field label="ขยาย / ปรับชัดด้วย AI (ในเครื่อง)">
             {seg(s.enlarge, [
               ['none', 'ไม่ใช้'],

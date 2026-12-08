@@ -5,6 +5,9 @@ import {
   planTiles,
   documentPixelSize,
   walkLayers,
+  hasCutLayers,
+  cutPathsFromDocument,
+  stripCutLayers,
 } from '@natta/shared';
 import { layerToObject, toFabricFill, getMeta } from './convert';
 import { NattaText } from './NattaText';
@@ -30,6 +33,8 @@ export interface ExportOptions {
   colorMode: 'rgb' | 'cmyk';
   jpegQuality: number;
   cropMarks: boolean;
+  /** PDF: เส้นไดคัท (เลเยอร์ชื่อ CutContour…) เป็นเส้นเวกเตอร์สี spot แยก ไม่พิมพ์ลงภาพ */
+  cutContour?: boolean;
   /** ICC profile: path ในเครื่อง (Electron) หรือ asset id บนเซิร์ฟเวอร์ (เว็บ) */
   iccPath?: string | null;
   iccAssetId?: string | null;
@@ -139,6 +144,9 @@ export async function exportDocument(doc: DesignDocument, opt: ExportOptions): P
     return saveBlob(blob, `${opt.fileName}.svg`, 'SVG', ['svg'], { width: 0, height: 0, colorSpace: 'vector', tiles: 0 });
   }
   if (opt.format === 'png' && opt.colorMode === 'cmyk') throw new Error('PNG ไม่รองรับ CMYK กรุณาเลือก TIFF, JPG หรือ PDF');
+  // เส้นไดคัทเป็น spot color: ดึงเส้นออกมาก่อน แล้วเรนเดอร์ภาพโดยไม่มีเส้นนี้
+  const cutPaths = opt.format === 'pdf' && opt.cutContour && hasCutLayers(doc) ? cutPathsFromDocument(doc) : [];
+  if (cutPaths.length) doc = stripCutLayers(doc);
   const missing = await ensureDocumentFonts(doc);
   if (missing.length) throw new Error(`ไม่พบฟอนต์: ${missing.join(', ')} กรุณาอัปโหลดฟอนต์ก่อนส่งออก`);
   const b = opt.includeBleed || opt.format === 'pdf' ? doc.bleedMm : 0;
@@ -154,7 +162,7 @@ export async function exportDocument(doc: DesignDocument, opt: ExportOptions): P
   opt.onProgress?.(r.tiles.length, r.tiles.length + 1, 'กำลังประกอบและเข้ารหัสไฟล์');
 
   const ext = opt.format === 'jpg' ? 'jpg' : opt.format;
-  const pdf = opt.format === 'pdf' ? { trimWidthMm: doc.size.widthMm, trimHeightMm: doc.size.heightMm, bleedMm: b, cropMarks: opt.cropMarks, title: doc.name, slug: 'NATTA AI DESIGN STUDIO' } : undefined;
+  const pdf = opt.format === 'pdf' ? { trimWidthMm: doc.size.widthMm, trimHeightMm: doc.size.heightMm, bleedMm: b, cropMarks: opt.cropMarks, title: doc.name, slug: 'NATTA AI DESIGN STUDIO', ...(cutPaths.length ? { cutPaths } : {}) } : undefined;
 
   // Electron: ประกอบและเข้ารหัสในเครื่องด้วย libvips
   if (bridge) {

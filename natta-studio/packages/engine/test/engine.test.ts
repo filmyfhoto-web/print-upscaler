@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 import fs from 'node:fs';
 import path from 'node:path';
-import { PDFDocument } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
+import zlib from 'node:zlib';
 import {
   stitchTiles, encodeRaster, buildRasterPdf, applyOps, removeBackgroundByEdgeFlood,
   detectFileType, assertSafeSvg, parseFont, weightFromSubfamily, probeImage, validateIcc,
@@ -80,6 +81,46 @@ describe('pdf', () => {
     expect(trim.height / 72 * 25.4).toBeCloseTo(1200, 1);
     const bleed = page.getBleedBox();
     expect(bleed.width / 72 * 25.4).toBeCloseTo(2410, 1);
+  });
+
+  it('writes die-cut lines as a CutContour spot colour vector path (not in the image)', async () => {
+    const img = await sharp({ create: { width: 200, height: 200, channels: 3, background: '#ffffff' } }).jpeg().toBuffer();
+    const cut = [
+      [
+        { op: 'M' as const, p: [5, 5] },
+        { op: 'L' as const, p: [45, 5] },
+        { op: 'C' as const, p: [50, 5, 50, 45, 45, 45] },
+        { op: 'L' as const, p: [5, 45] },
+        { op: 'Z' as const, p: [] },
+      ],
+    ];
+    const buf = await buildRasterPdf({ image: img, trimWidthMm: 50, trimHeightMm: 50, bleedMm: 2, cropMarks: true, title: 'sticker', cutPaths: cut });
+    const pdf = await PDFDocument.load(buf);
+    const page = pdf.getPage(0);
+    const res = page.node.Resources()!;
+    const cs = res.lookup(PDFName.of('ColorSpace'), PDFDict).lookup(PDFName.of('CutCS'), PDFArray);
+    expect(cs.get(0)!.toString()).toBe('/Separation');
+    expect(cs.get(1)!.toString()).toBe('/CutContour');
+    const gs = res.lookup(PDFName.of('ExtGState'), PDFDict).lookup(PDFName.of('CutGS'), PDFDict);
+    expect(gs.get(PDFName.of('OP'))!.toString()).toBe('true');
+    // อ่านคำสั่งวาดของหน้า (คลายการบีบอัด)
+    const contents = page.node.Contents()!;
+    const streams = contents instanceof PDFArray ? contents.asArray().map((r) => pdf.context.lookup(r)) : [contents];
+    const text = streams
+      .map((st) => {
+        const raw = st as PDFRawStream;
+        const bytes = raw.contents;
+        const filter = raw.dict.get(PDFName.of('Filter'))?.toString();
+        return filter === '/FlateDecode' ? zlib.inflateSync(Buffer.from(bytes)).toString('latin1') : Buffer.from(bytes).toString('latin1');
+      })
+      .join('\n');
+    expect(text).toMatch(/\/CutCS CS\s+1 SCN/);
+    expect(text).toMatch(/ c\n/); // เส้นโค้ง
+    expect(text).toMatch(/h\s+S/); // ปิดเส้นแล้วลากเส้น (ไม่ระบายสี)
+    // มุมซ้ายบนของ trim (5,5 มม.) → พิกัด PDF
+    const t = page.getTrimBox();
+    const x = (t.x + 5 * 72 / 25.4).toFixed(3).replace(/\.?0+$/, '');
+    expect(text).toContain(`${x} `);
   });
 });
 

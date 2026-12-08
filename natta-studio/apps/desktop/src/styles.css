@@ -784,6 +784,8 @@ label.attach { position: relative; }
 .pl-big.primary:hover:not(:disabled) { background: var(--pl-btn-h); }
 .pl-big.secondary:hover { border-color: var(--pl-btn); }
 .pl-honest { margin: 0; font-size: 12.5px; color: #F5D9A0; background: rgba(242, 181, 68, 0.08); border: 1px solid rgba(242, 181, 68, 0.25); border-radius: var(--pl-r); padding: 8px 10px; }
+.pl-inapp { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid rgba(63, 130, 196, 0.45); border-radius: var(--pl-r); background: rgba(63, 130, 196, 0.08); }
+.pl-inapp .pl-btn { justify-content: center; white-space: normal; text-align: center; }
 .pl-export { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px; border-radius: var(--pl-r); background: var(--pl-panel); border: 1px solid var(--pl-line); }
 
 .pl-acc { border: 1px solid var(--pl-line); border-radius: var(--pl-r); background: var(--pl-panel); flex: none; scroll-margin-top: 8px; }
@@ -1046,3 +1048,17 @@ textarea.pl-input { resize: vertical; }
 .ais-choice label { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; color: var(--muted); }
 .ais-privacy { margin: 0; }
 .btn.danger { color: #b42318; border-color: rgba(180, 35, 24, 0.35); }
+
+/* แถบเตือนเซิร์ฟเวอร์ API รุ่นเก่า */
+.server-outdated {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  background: #fff4e5;
+  color: #7a3e00;
+  border-bottom: 1px solid #f0c48a;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.server-outdated span { flex: 1; }

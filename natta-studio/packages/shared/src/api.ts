@@ -89,7 +89,8 @@ export interface ImageProcessOp {
     | 'extendCanvas'
     | 'autoLevels'
     | 'removeDust'
-    | 'whiteBalance';
+    | 'whiteBalance'
+    | 'smoothSkin';
   [key: string]: unknown;
 }
 

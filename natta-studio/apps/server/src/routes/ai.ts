@@ -11,6 +11,12 @@ import {
   centerCropBox,
   signCanvasBand,
   layerEditPrompt,
+  portraitOutfitPrompt,
+  PORTRAIT_COLORIZE_PROMPT,
+  portraitCutoutPrompt,
+  pickKeyColor,
+  keyAlpha,
+  CutPathsSchema,
   type AiAssetInfo,
 } from '@natta/shared';
 import {
@@ -23,6 +29,15 @@ import {
   encodeRaster,
   buildRasterPdf,
   writeTempIcc,
+  readRgb,
+  resizeRgbTo,
+  blendKeep,
+  mergeLumaChroma,
+  isNearlyGrayscale,
+  alphaFromKeyed,
+  opaqueRatio,
+  rgbToPng,
+  composeCutout,
   type ImageOp,
 } from '@natta/engine';
 import fs from 'node:fs/promises';
@@ -31,6 +46,7 @@ import { ah, HttpError } from '../http';
 import type { AuthedRequest } from '../auth';
 import { loadAssetData, storeAsset } from './assets';
 import { backgroundPrompt } from '../ai/image-provider';
+import { outfitKeepMask } from '../ai/portrait';
 import type { AiImageInput } from '../ai/claude';
 
 const AiDesignBody = z.object({
@@ -61,6 +77,7 @@ const ImageOpSchema: z.ZodType<ImageOp> = z.discriminatedUnion('op', [
   z.object({ op: z.literal('removeBackgroundColor'), tolerance: z.number().min(1).max(200).optional(), feather: z.number().min(0).max(10).optional() }),
   z.object({ op: z.literal('removeDust'), strength: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(), scratches: z.boolean().optional() }),
   z.object({ op: z.literal('whiteBalance'), strength: z.number().min(0).max(1).optional() }),
+  z.object({ op: z.literal('smoothSkin'), strength: z.number().min(0).max(1).optional() }),
   z.object({
     op: z.literal('extendCanvas'),
     top: z.number().min(0), right: z.number().min(0), bottom: z.number().min(0), left: z.number().min(0),
@@ -240,7 +257,13 @@ export function aiRoutes(ctx: AppContext): Router {
    * ภาพยาว/สูงกว่าสัดส่วนที่ AI ทำได้ → ต่อขอบภาพ (คัดลอกขอบ) ให้เท่าสัดส่วนนั้นก่อนส่ง แล้วตัดกลับเฉพาะส่วนเดิม
    * แทนการปล่อยให้ AI ยืดหรือครอปภาพเอง
    */
-  const editSameFrame = async (userId: number, operation: string, src: Buffer, prompt: string): Promise<Buffer> => {
+  const editSameFrame = async (
+    userId: number,
+    operation: string,
+    src: Buffer,
+    prompt: string,
+    opts: { mask?: Buffer; refs?: Buffer[] } = {},
+  ): Promise<Buffer> => {
     const meta = await sharp(src).metadata();
     const W = meta.width ?? 1;
     const H = meta.height ?? 1;
@@ -258,9 +281,96 @@ export function aiRoutes(ctx: AppContext): Router {
     const PW = W + pad.left + pad.right;
     const PH = H + pad.top + pad.bottom;
     const input = await sharp(src).extend({ ...pad, extendWith: 'copy' }).png().toBuffer();
-    const out = await imageCall(userId, operation, 1, () => ctx.images!.edit({ image: input, prompt, width: PW, height: PH }));
+    const mask = opts.mask ? await sharp(opts.mask).ensureAlpha().extend({ ...pad, extendWith: 'copy' }).png().toBuffer() : null;
+    const refs = opts.refs ?? [];
+    const out = await imageCall(userId, operation, 1, () =>
+      refs.length
+        ? ctx.images!.compose({ prompt, images: [input, ...refs], width: PW, height: PH })
+        : ctx.images!.edit({ image: input, mask, prompt, width: PW, height: PH }),
+    );
     return sharp(await sharp(out).resize(PW, PH, { fit: 'fill' }).png().toBuffer()).extract({ left: pad.left, top: pad.top, width: W, height: H }).png().toBuffer();
   };
+
+  // ---------- แต่งภาพบุคคลด้วย AI (เปลี่ยนชุด / ลงสี / ตัดสิ่งของ) — ใบหน้าเป็นพิกเซลเดิมเสมอ ----------
+  r.post(
+    '/ai/portrait',
+    ctx.auth,
+    ah(async (req: AuthedRequest, res) => {
+      const body = z
+        .object({
+          assetId: z.string(),
+          task: z.enum(['outfit', 'colorize', 'cutout']),
+          outfitId: z.string().max(80).optional(),
+          /** ภาพชุดจริงของร้าน (ภาพอ้างอิง) */
+          outfitAssetId: z.string().optional(),
+          extra: z.string().max(800).default(''),
+          subject: z.string().max(200).default(''),
+          /** ผู้ใช้ต้องยืนยันส่งรูปลูกค้าให้ AI ทุกครั้ง */
+          sendPhotosToAi: z.boolean().default(false),
+        })
+        .parse(req.body);
+      if (!body.sendPhotosToAi) throw new HttpError(400, 'ต้องติ๊ก "ยินยอมส่งรูปนี้ให้ AI" ก่อน — รูปลูกค้าจะถูกส่งไปยังผู้ให้บริการ AI ของร้าน');
+      if (!ctx.images) throw new HttpError(503, 'ยังไม่ได้เชื่อมต่อ AI สร้างภาพ — ผู้ดูแลใส่ OpenAI หรือ Gemini API Key ที่ "ตั้งค่า AI" (หรือใช้บรีฟ ChatGPT แทน)');
+      const userId = req.user!.id;
+      const src = await loadAssetData(ctx, body.assetId);
+      if (!src.mime.startsWith('image/') || src.mime === 'image/svg+xml') throw new HttpError(400, 'รองรับเฉพาะภาพถ่าย (JPG/PNG/WebP)');
+      // ทำงานที่ขนาดไม่เกิน 2048 px (ส่ง AI) แต่ส่วนที่ต้องคงเดิมใช้พิกเซลต้นฉบับขนาดนี้
+      const base = await sharp(src.data, { limitInputPixels: false }).rotate().resize(2048, 2048, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' }).png().toBuffer();
+      const orig = await readRgb(base);
+      const { width: W, height: H } = orig;
+      const N = W * H;
+      let out: Buffer;
+      let name: string;
+      const notes: string[] = [];
+
+      if (body.task === 'outfit') {
+        let prompt: string;
+        const refs: Buffer[] = [];
+        if (body.outfitAssetId) {
+          const ref = await loadAssetData(ctx, body.outfitAssetId);
+          if (!ref.mime.startsWith('image/') || ref.mime === 'image/svg+xml') throw new HttpError(400, 'ภาพชุดต้องเป็นภาพถ่าย/PNG');
+          refs.push(await sharp(ref.data).rotate().resize(1536, 1536, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' }).png().toBuffer());
+        }
+        try {
+          prompt = portraitOutfitPrompt({ outfitId: body.outfitId, extra: body.extra, hasReference: refs.length > 0 });
+        } catch (e) {
+          throw new HttpError(400, (e as Error).message);
+        }
+        const keep = await outfitKeepMask(orig);
+        if (!keep) throw new HttpError(422, 'หาตำแหน่งศีรษะในภาพไม่เจอ — ใช้ภาพที่เห็นศีรษะและไหล่ชัดเจน (ระบบไม่เปลี่ยนชุดถ้าไม่แน่ใจว่าใบหน้าจะคงเดิม)');
+        // mask สำหรับ AI: ทึบ = คงเดิม (ศีรษะ), โปร่งใส = ให้วาดชุดใหม่
+        const maskRgba = Buffer.alloc(N * 4);
+        for (let i = 0; i < N; i++) maskRgba[i * 4 + 3] = keep.mask[i]! > 0 ? 255 : 0;
+        const mask = await sharp(maskRgba, { raw: { width: W, height: H, channels: 4 } }).png().toBuffer();
+        const ai = await editSameFrame(userId, 'portrait-outfit', base, prompt, { mask, refs });
+        const aiRgb = await resizeRgbTo(ai, W, H);
+        // วางพิกเซลต้นฉบับของศีรษะ/คอทับกลับ 100% (ไล่ผสมเฉพาะช่วงคอ)
+        out = await rgbToPng(blendKeep(orig.data, aiRgb, keep.mask, N), W, H);
+        name = 'เปลี่ยนชุดด้วย AI (ใบหน้าเดิม)';
+        notes.push('ศีรษะ ใบหน้า และผมเหนือแนวคอเป็นพิกเซลต้นฉบับ 100% — ตรวจรอยต่อบริเวณคอเสื้อก่อนพิมพ์');
+        if (refs.length) notes.push('ส่งภาพชุดจริงของร้านเป็นภาพอ้างอิงให้ AI แล้ว');
+      } else if (body.task === 'colorize') {
+        if (!isNearlyGrayscale(orig.data, N)) notes.push('ภาพนี้มีสีอยู่แล้ว — ผลจะเปลี่ยนเฉพาะโทนสี');
+        const gray = await sharp(base).grayscale().png().toBuffer();
+        const ai = await editSameFrame(userId, 'portrait-colorize', gray, PORTRAIT_COLORIZE_PROMPT);
+        out = await rgbToPng(mergeLumaChroma(orig.data, await resizeRgbTo(ai, W, H), N), W, H);
+        name = 'ลงสีด้วย AI';
+        notes.push('ความสว่างและรายละเอียดทั้งหมดมาจากภาพเดิม AI เติมเฉพาะสี — สีเป็นการคาดเดา ไม่ใช่สีจริงในอดีต');
+      } else {
+        const key = pickKeyColor(orig.data);
+        const ai = await editSameFrame(userId, 'portrait-cutout', base, portraitCutoutPrompt(key, body.subject));
+        const alpha = await alphaFromKeyed(await resizeRgbTo(ai, W, H), W, H, (r, g, b) => keyAlpha(r, g, b, key.rgb));
+        const ratio = opaqueRatio(alpha);
+        if (ratio < 0.01 || ratio > 0.98) throw new HttpError(422, 'AI หาขอบวัตถุไม่ได้ — ลองพิมพ์ชื่อสิ่งของให้ชัดขึ้น หรือใช้ภาพที่วัตถุเด่นกว่าฉาก');
+        const rgba = await composeCutout(orig.data, alpha, W, H);
+        out = await sharp(rgba, { raw: { width: W, height: H, channels: 4 } }).png().toBuffer();
+        name = 'ตัดสิ่งของด้วย AI';
+        notes.push('พิกเซลของวัตถุเป็นต้นฉบับ AI ใช้หาขอบเท่านั้น — ตรวจขอบก่อนใช้งาน');
+      }
+      const asset = await storeAsset(ctx, { data: out, kind: 'image', name, ownerId: userId });
+      res.status(201).json({ asset, notes });
+    }),
+  );
 
   r.post(
     '/ai/sign-design',
@@ -461,7 +571,8 @@ export function aiRoutes(ctx: AppContext): Router {
   );
 
   // ---------- ส่งออกไฟล์โรงพิมพ์ (สำหรับโหมดเว็บ — แอปเดสก์ท็อปทำในเครื่อง) ----------
-  const tileUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 128 * 1024 * 1024, files: 600, fieldSize: 1024 * 1024 } });
+  // fieldSize 16 MB: meta รวมเส้นไดคัทเวกเตอร์
+  const tileUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 128 * 1024 * 1024, files: 600, fieldSize: 16 * 1024 * 1024 } });
   r.post(
     '/print/export',
     ctx.auth,
@@ -477,7 +588,7 @@ export function aiRoutes(ctx: AppContext): Router {
           transparent: z.boolean().default(false),
           jpegQuality: z.number().int().min(50).max(100).default(95),
           iccAssetId: z.string().nullable().default(null),
-          pdf: z.object({ trimWidthMm: z.number(), trimHeightMm: z.number(), bleedMm: z.number(), cropMarks: z.boolean(), title: z.string(), slug: z.string().optional() }).optional(),
+          pdf: z.object({ trimWidthMm: z.number(), trimHeightMm: z.number(), bleedMm: z.number(), cropMarks: z.boolean(), title: z.string(), slug: z.string().optional(), cutPaths: CutPathsSchema.optional() }).optional(),
           tiles: z.array(z.object({ field: z.string(), x: z.number().int().min(0), y: z.number().int().min(0) })),
         })
         .parse(JSON.parse(String(req.body.meta ?? '{}')));

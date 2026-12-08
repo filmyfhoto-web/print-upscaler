@@ -468,6 +468,13 @@ export function UpscaleDialog() {
               </button>
               <b>หรือลากภาพมาวาง · วางจากคลิปบอร์ดด้วย Ctrl+V</b>
               <p className="muted small">JPG, PNG, WebP ไม่เกิน {MAX_FILE_MB} MB</p>
+              <button
+                className="btn"
+                title="ตั้งค่าครั้งเดียว ขยาย/ปรับชัดทุกภาพในเครื่อง แล้วบันทึกลงโฟลเดอร์ (แอปเดสก์ท็อป) หรือดาวน์โหลด ZIP (เว็บ)"
+                onClick={() => useApp.getState().openDialog('batch', { preset: { enlarge: 'x2', aiStrength: strength } })}
+              >
+                มีหลายภาพ? ขยายหลายภาพพร้อมกัน
+              </button>
               <p className="muted small">
                 {sign ? 'ภาพ/โลโก้/ป้ายเก่าความละเอียดต่ำ เช่น ภาพจากไลน์ ภาพถ่ายป้ายเดิม ไฟล์ JPG ที่แตก' : 'รูปความละเอียดต่ำที่ต้องการพิมพ์ใหญ่ เช่น รูปจากมือถือ/ไลน์ รูปสแกนเก่า'}
               </p>

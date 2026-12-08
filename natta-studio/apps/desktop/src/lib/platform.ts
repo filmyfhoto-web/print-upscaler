@@ -15,7 +15,7 @@ export interface RasterExportRequest {
   transparent: boolean;
   jpegQuality: number;
   iccPath?: string | null;
-  pdf?: { trimWidthMm: number; trimHeightMm: number; bleedMm: number; cropMarks: boolean; title: string; slug?: string };
+  pdf?: { trimWidthMm: number; trimHeightMm: number; bleedMm: number; cropMarks: boolean; title: string; slug?: string; cutPaths?: Array<Array<{ op: 'M' | 'L' | 'C' | 'Z'; p: number[] }>> };
 }
 
 export interface NattaBridge {

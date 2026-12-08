@@ -7,6 +7,7 @@ import { installShortcuts } from './shortcuts';
 import * as cmd from './commands';
 import { autosaveTab, listRecovery, loadProjectText, clearRecovery, openLocalPath } from './lib/project';
 import { TopToolbar } from './components/TopToolbar';
+import { ServerOutdatedBanner } from './components/ServerOutdatedBanner';
 import { TabBar } from './components/TabBar';
 import { LeftToolbar } from './components/LeftToolbar';
 import { CanvasView } from './components/CanvasView';
@@ -286,6 +287,7 @@ export function App() {
   return (
     <div className="app">
       <TopToolbar />
+      <ServerOutdatedBanner />
       {s.tabs.length > 0 && <TabBar />}
       <div className="workspace">
         {s.tabs.length > 0 && <LeftToolbar />}

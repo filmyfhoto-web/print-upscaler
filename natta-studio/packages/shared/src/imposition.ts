@@ -8,6 +8,7 @@
  * - เส้นตัด: ขีดที่ขอบนอกของกลุ่มงาน ตรงแนวขอบงานทุกคอลัมน์/แถว (ตัดด้วยเครื่องตัดกระดาษได้ทั้งแผ่น)
  */
 import { createEmptyDocument, newId, parseDocument, type DesignDocument, type Layer } from './document';
+import { cutLayerFromPath, mapCutPath, rotateCutPath90, type CutPath } from './cutcontour';
 
 export interface ImpositionSheet {
   id: string;
@@ -141,6 +142,8 @@ export interface ImpositionSheetInput {
   naturalHeight: number;
   marks: ImpositionMarks;
   dpi?: number;
+  /** เส้นไดคัทของชิ้นงาน (มม. จากมุมซ้ายบนของชิ้นงานจริง ทิศเดิมก่อนหมุน) — วางให้ทุกชิ้นบนแผ่น */
+  cutPaths?: CutPath[];
 }
 
 const MARK_COLOR = '#000000';
@@ -217,6 +220,18 @@ export function buildImpositionSheet(input: ImpositionSheetInput): DesignDocumen
       if (ll > 0) layers.push(rect('เส้นตัด', left - ll, y - MARK_W / 2, ll, MARK_W, MARK_COLOR));
       if (lr > 0) layers.push(rect('เส้นตัด', right, y - MARK_W / 2, lr, MARK_W, MARK_COLOR));
     }
+  }
+  // เส้นไดคัทของทุกชิ้น (เวกเตอร์ ส่งออก PDF เป็นสี spot CutContour)
+  if (input.cutPaths?.length) {
+    const origH = L.rotated ? L.itemWidthMm : L.itemHeightMm;
+    const item = L.rotated ? input.cutPaths.map((p) => rotateCutPath90(p, origH)) : input.cutPaths;
+    L.cells.forEach((c, i) => {
+      item.forEach((p, j) => {
+        const moved = mapCutPath(p, (x, y) => [x + c.x, y + c.y]);
+        const layer = cutLayerFromPath(moved, `ชิ้นที่ ${i + 1}${item.length > 1 ? `.${j + 1}` : ''}`, newId('L'));
+        if (layer) layers.push(layer);
+      });
+    });
   }
   doc.layers = layers;
   return parseDocument(doc);

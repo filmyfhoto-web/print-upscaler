@@ -7,6 +7,7 @@ describe('batch processing plan', () => {
     const ops = batchOps({ ...BATCH_DEFAULTS, autoLevels: true, denoise: 2, enlarge: 'x4', aiStrength: 0.7, removeBg: 'ai' });
     expect(ops.map((o) => o.op)).toEqual(['autoLevels', 'denoise', 'upscaleAi', 'removeBackgroundAi']);
     expect(ops[2]).toEqual({ op: 'upscaleAi', scale: 4, strength: 0.7 });
+    expect(batchOps({ ...BATCH_DEFAULTS, enlarge: 'x2', skinSmooth: true, removeBg: 'ai' }).map((o) => o.op)).toEqual(['upscaleAi', 'smoothSkin', 'removeBackgroundAi']);
     expect(batchOps({ ...BATCH_DEFAULTS, enlarge: 'sharpen' })[0]).toEqual({ op: 'upscaleAi', scale: 1, strength: 1 });
     expect(batchOps({ ...BATCH_DEFAULTS, removeBg: 'color' })[0]!.op).toBe('removeBackgroundColor');
   });

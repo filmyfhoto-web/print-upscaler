@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import pg from 'pg';
 import { PDFDocument } from 'pdf-lib';
-import { createEmptyDocument, type AiLayoutResponse, type AiEditResponse } from '@natta/shared';
+import { API_LEVEL, createEmptyDocument, type AiLayoutResponse, type AiEditResponse } from '@natta/shared';
 import { loadConfig } from '../src/config';
 import { createPool, migrate, type Db } from '../src/db';
 import { createApp } from '../src/app';
@@ -14,6 +14,7 @@ import { mattingModelPath, setModelDir } from '@natta/engine';
 import type { DesignAi, LayoutRequest } from '../src/ai/claude';
 import type { ImageProvider } from '../src/ai/image-provider';
 import { decryptSecret, loadAiOverrides } from '../src/ai/settings';
+import { keepMaskFromMatte } from '../src/ai/portrait';
 
 /**
  * Integration tests: ใช้ PostgreSQL จริง (TEST_DATABASE_URL)
@@ -78,6 +79,11 @@ class TestImageProvider implements ImageProvider {
     this.editPrompts.push(prompt);
     const m = await sharp(image).metadata();
     this.editSizes.push([m.width!, m.height!]);
+    if (prompt.includes('pure green')) {
+      // ตัดสิ่งของ: ฉากเป็นเขียวล้วน มีวัตถุสีแดงตรงกลาง
+      const obj = await sharp({ create: { width: 512, height: 384, channels: 3, background: '#cc2222' } }).png().toBuffer();
+      return sharp({ create: { width: 1536, height: 1024, channels: 3, background: '#00ff00' } }).composite([{ input: obj, left: 512, top: 320 }]).png().toBuffer();
+    }
     // เหมือนผู้ให้บริการจริง: ตอบกลับเป็นภาพสัดส่วน 3:2 เสมอ
     return sharp({ create: { width: 1536, height: 1024, channels: 4, background: '#00ff00' } }).png().toBuffer();
   }
@@ -118,6 +124,13 @@ describe('auth & users', () => {
   it('health', async () => {
     const r = await request(app).get('/api/health');
     expect(r.status).toBe(200);
+    expect(r.body.apiLevel).toBe(API_LEVEL);
+  });
+
+  it('unknown API route returns a coded 404 with the server API level', async () => {
+    const r = await request(app).post('/api/no-such-route');
+    expect(r.status).toBe(404);
+    expect(r.body).toMatchObject({ code: 'api_not_found', apiLevel: API_LEVEL });
   });
 
   it('feature flags endpoint is public and reflects DISABLED_MODULES', async () => {
@@ -384,6 +397,77 @@ describe('AI sign image design (in-app)', () => {
   });
 });
 
+describe('AI portrait edits (face always original pixels)', () => {
+  beforeEach(async () => {
+    await db.query(`DELETE FROM ${SCHEMA}.ai_usage`);
+  });
+  const fileOf = async (id: string) => {
+    const f = await request(app).get(`/api/assets/${id}/file`).set('Authorization', `Bearer ${empToken}`).buffer(true).parse((res, cb) => { const c: Buffer[] = []; res.on('data', (d: Buffer) => c.push(d)); res.on('end', () => cb(null, Buffer.concat(c))); });
+    return sharp(f.body as Buffer).raw().toBuffer({ resolveWithObject: true });
+  };
+
+  it('refuses to send a customer photo without consent, and needs an outfit choice', async () => {
+    const no = await request(app).post('/api/ai/portrait').set('Authorization', `Bearer ${empToken}`).send({ assetId: photoId, task: 'colorize' });
+    expect(no.status).toBe(400);
+    expect(no.body.error).toContain('ยินยอมส่งรูป');
+    const noOutfit = await request(app).post('/api/ai/portrait').set('Authorization', `Bearer ${empToken}`).send({ assetId: photoId, task: 'outfit', sendPhotosToAi: true });
+    expect(noOutfit.status).toBe(400);
+    const usage = await db.query(`SELECT count(*)::int AS n FROM ${SCHEMA}.ai_usage`);
+    expect(usage.rows[0].n).toBe(0);
+  });
+
+  it('colorize keeps the original brightness of every pixel (AI adds colour only)', async () => {
+    // ภาพขาวดำไล่ระดับ
+    const W = 300;
+    const H = 200;
+    const raw = Buffer.alloc(W * H * 3);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) raw.fill(80 + Math.round((x / W) * 120), (y * W + x) * 3, (y * W + x) * 3 + 3);
+    const up = await request(app).post('/api/assets').set('Authorization', `Bearer ${empToken}`).field('kind', 'image').attach('file', await sharp(raw, { raw: { width: W, height: H, channels: 3 } }).png().toBuffer(), 'bw.png');
+    expect(up.status).toBe(201);
+    const r = await request(app).post('/api/ai/portrait').set('Authorization', `Bearer ${empToken}`).send({ assetId: up.body.asset.id, task: 'colorize', sendPhotosToAi: true });
+    expect(r.status).toBe(201);
+    expect(images.editPrompts.at(-1)).toContain('Colorize');
+    const { data, info } = await fileOf(r.body.asset.id);
+    expect([info.width, info.height]).toEqual([W, H]);
+    for (const x of [10, 150, 290]) {
+      const i = (100 * W + x) * info.channels;
+      const y = 0.299 * data[i]! + 0.587 * data[i + 1]! + 0.114 * data[i + 2]!;
+      expect(Math.abs(y - raw[(100 * W + x) * 3]!)).toBeLessThanOrEqual(3);
+      expect(data[i + 1]!).toBeGreaterThan(data[i]!); // มีสี (ผลทดสอบ AI เป็นสีเขียว)
+    }
+    const usage = await db.query(`SELECT operation, ok FROM ${SCHEMA}.ai_usage`);
+    expect(usage.rows).toEqual([{ operation: 'portrait-colorize', ok: true }]);
+  });
+
+  it('object cutout uses AI only for the outline and keeps original object pixels', async () => {
+    const r = await request(app).post('/api/ai/portrait').set('Authorization', `Bearer ${empToken}`).send({ assetId: photoId, task: 'cutout', subject: 'กล่องสินค้า', sendPhotosToAi: true });
+    expect(r.status).toBe(201);
+    expect(images.editPrompts.at(-1)).toContain('pure green');
+    const { data, info } = await fileOf(r.body.asset.id);
+    expect(info.channels).toBe(4);
+    const at = (x: number, y: number) => [...data.subarray((y * info.width + x) * 4, (y * info.width + x) * 4 + 4)];
+    expect(at(600, 400)).toEqual([0x33, 0x66, 0xcc, 255]); // วัตถุ = พิกเซลต้นฉบับ
+    expect(at(20, 20)[3]).toBe(0); // ฉาก → โปร่งใส
+  });
+
+  it('outfit keep-mask protects everything above the neck line', () => {
+    const W = 200;
+    const H = 300;
+    const matte = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const head = ((x - 100) / 25) ** 2 + ((y - 70) / 34) ** 2 <= 1;
+        const body = y > 112 && Math.abs(x - 100) < 75;
+        if (head || body) matte[y * W + x] = 255;
+      }
+    const k = keepMaskFromMatte(matte, W, H)!;
+    expect(k).not.toBeNull();
+    for (let y = 0; y <= 104; y++) expect(k.mask[y * W + 100]).toBe(255); // ยอดศีรษะถึงคาง
+    expect(k.mask[(H - 1) * W + 100]).toBe(0);
+    expect(keepMaskFromMatte(new Uint8Array(W * H), W, H)).toBeNull();
+  });
+});
+
 describe('AI settings in the app (admin enters API keys)', () => {
   const KEY = `sk-test-${'a'.repeat(30)}WXYZ`;
   let cfg2: typeof cfg;
@@ -537,5 +621,15 @@ describe('image processing & print export', () => {
     expect(p.headers['content-type']).toBe('application/pdf');
     const doc = await PDFDocument.load(p.body as Buffer);
     expect(doc.getPageCount()).toBe(1);
+
+    // เส้นไดคัท → spot color CutContour ใน PDF · ข้อมูลเส้นผิดรูปแบบถูกปฏิเสธ
+    const cutMeta = { ...pdfMeta, pdf: { ...pdfMeta.pdf, cutPaths: [[{ op: 'M', p: [2, 2] }, { op: 'L', p: [20, 2] }, { op: 'L', p: [20, 14] }, { op: 'Z', p: [] }]] } };
+    const c = await request(app).post('/api/print/export').set('Authorization', `Bearer ${empToken}`).field('meta', JSON.stringify(cutMeta)).attach('tile0', t1, 't0.png').attach('tile1', t2, 't1.png').buffer(true).parse((res, cb) => { const ch: Buffer[] = []; res.on('data', (d: Buffer) => ch.push(d)); res.on('end', () => cb(null, Buffer.concat(ch))); });
+    expect(c.status).toBe(200);
+    const cdoc = await PDFDocument.load(c.body as Buffer);
+    expect(cdoc.getKeywords()).toContain('spot:CutContour');
+    const bad = { ...pdfMeta, pdf: { ...pdfMeta.pdf, cutPaths: [[{ op: 'M', p: [1] }]] } };
+    const b = await request(app).post('/api/print/export').set('Authorization', `Bearer ${empToken}`).field('meta', JSON.stringify(bad)).attach('tile0', t1, 't0.png').attach('tile1', t2, 't1.png');
+    expect(b.status).toBeGreaterThanOrEqual(400);
   });
 });
