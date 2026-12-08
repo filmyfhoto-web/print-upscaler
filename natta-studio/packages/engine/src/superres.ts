@@ -9,6 +9,7 @@
  */
 import sharp from 'sharp';
 import { ensureModel, modelPath, serialQueue, sessionLoader, type ModelSpec } from './models';
+import { applyColourCoeffs, colourGuidedCoeffs, flatPalette, smoothChroma, snapGraphicEdges } from './fidelity';
 
 export const ESRGAN_MODEL: ModelSpec = {
   id: 'realesrgan-general-x4v3',
@@ -129,7 +130,19 @@ export interface UpscaleAiOptions {
   scale: number;
   /** ความแรง AI 0–1: ผสมกับผลขยายแบบ Lanczos (ค่าเริ่มต้น 1) */
   strength?: number;
+  /** ตัวเลือกเก็บรายละเอียด (ดู UpscaleTune ใน @natta/shared) — ไม่ใส่ = ทำงานแบบเดิม */
+  tune?: {
+    colour?: boolean;
+    graphic?: boolean;
+    jpeg?: boolean;
+    descreen?: boolean;
+    deblur?: boolean;
+    print?: boolean;
+  };
 }
+
+/** ขนาดสูงสุด (พิกเซล) ที่ใช้หาสมการปรับสี — สัมประสิทธิ์เรียบอยู่แล้ว จึงคำนวณที่ความละเอียดต่ำได้ ประหยัดหน่วยความจำ */
+const COLOUR_FIT_MAX_PX = 500_000;
 
 /** ขยายภาพด้วย AI คืนเป็น PNG (คงช่องโปร่งใสไว้ — alpha ขยายแบบ Lanczos) */
 export function upscaleAi(input: Buffer, opts: UpscaleAiOptions): Promise<Buffer> {
@@ -149,12 +162,21 @@ export function upscaleAi(input: Buffer, opts: UpscaleAiOptions): Promise<Buffer
     if (w * h > maxOut * 1e6) {
       throw new Error(`ภาพหลังขยายใหญ่เกินไป (${w}×${h} px = ${Math.round((w * h) / 1e6)} ล้านพิกเซล — สูงสุด ${maxOut}) ลด DPI หรืออัตราขยาย (ป้ายที่ดูจากระยะไกลใช้ DPI ต่ำได้)`);
     }
-    const { data: rgb } = await sharp(input, { limitInputPixels: false }).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true });
+    const tune = opts.tune ?? {};
+    let { data: rgb } = await sharp(input, { limitInputPixels: false }).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true });
+    // ก่อนขยาย: ล้างเม็ดสกรีน (เบลอเล็กน้อย) · ล้างสีเลอะจาก JPEG (เบลอเฉพาะสี)
+    if (tune.descreen) rgb = await sharp(rgb, { raw: { width: W, height: H, channels: 3 } }).blur(1).raw().toBuffer();
+    if (tune.jpeg) smoothChroma(rgb, W, H);
     const W4 = W * SR_SCALE;
     const H4 = H * SR_SCALE;
     let src: ReturnType<typeof sharp>;
-    if (k <= 0) {
+    if (k <= 0 && !tune.graphic) {
       src = sharp(rgb, { raw: { width: W, height: H, channels: 3 } });
+    } else if (k <= 0) {
+      // ไม่ใช้ AI แต่ต้องการขอบคมแบบกราฟิก → ขยาย Lanczos ×4 แล้วทำขอบ
+      const x4 = await sharp(rgb, { raw: { width: W, height: H, channels: 3 } }).resize(W4, H4, { fit: 'fill', kernel: 'lanczos3' }).raw().toBuffer();
+      snapGraphicEdges(x4, W4, H4, flatPalette(rgb, W, H), rgb, W, H);
+      src = sharp(x4, { raw: { width: W4, height: H4, channels: 3 }, limitInputPixels: false });
     } else {
       // ผสมกับ Lanczos ที่ความละเอียด ×4 (เขียนทับในบัฟเฟอร์เดิม ประหยัดหน่วยความจำ) แล้วย่อ/ขยายครั้งเดียวไปขนาดสุดท้าย
       const x4 = await srX4(rgb, W, H);
@@ -162,9 +184,23 @@ export function upscaleAi(input: Buffer, opts: UpscaleAiOptions): Promise<Buffer
         const base = await sharp(rgb, { raw: { width: W, height: H, channels: 3 } }).resize(W4, H4, { fit: 'fill', kernel: 'lanczos3' }).raw().toBuffer();
         for (let i = 0; i < x4.length; i++) x4[i] = Math.round(base[i]! * (1 - k) + x4[i]! * k);
       }
+      if (tune.colour || tune.graphic) {
+        // คงสีเดิม: หาสมการสีทีละบริเวณให้ผล AI (ย่อลง) ตรงกับภาพต้นฉบับ แล้วใช้กับภาพ ×4
+        const f = Math.min(1, Math.sqrt(COLOUR_FIT_MAX_PX / (W * H)));
+        const fw = Math.max(2, Math.round(W * f));
+        const fh = Math.max(2, Math.round(H * f));
+        const target = f < 1 ? await sharp(rgb, { raw: { width: W, height: H, channels: 3 } }).resize(fw, fh, { fit: 'fill', kernel: 'cubic' }).raw().toBuffer() : rgb;
+        const guide = await sharp(x4, { raw: { width: W4, height: H4, channels: 3 }, limitInputPixels: false }).resize(fw, fh, { fit: 'fill', kernel: 'cubic' }).raw().toBuffer();
+        applyColourCoeffs(x4, W4, H4, colourGuidedCoeffs(guide, target, fw, fh), fw, fh);
+      }
+      if (tune.graphic) snapGraphicEdges(x4, W4, H4, flatPalette(rgb, W, H), rgb, W, H);
       src = sharp(x4, { raw: { width: W4, height: H4, channels: 3 }, limitInputPixels: false });
     }
     let outImg = src.resize(w, h, { fit: 'fill', kernel: 'lanczos3' });
+    // หลังปรับสี ขอบนุ่มลงเล็กน้อย → เพิ่มความคมเฉพาะความสว่าง (sharp ทำบนช่อง L ไม่เปลี่ยนสี) · โหมดกราฟิกคมจากการทำขอบแล้ว ไม่ต้อง (กันขอบเป็นวง)
+    if (k > 0 && tune.colour && !tune.graphic && !tune.deblur) outImg = outImg.sharpen({ sigma: 0.8, m1: 1, m2: 2 });
+    if (tune.deblur) outImg = outImg.sharpen({ sigma: 1.2, m1: 1, m2: 3 });
+    if (tune.print) outImg = outImg.modulate({ saturation: 1.12 }).linear(1.05, -6);
     if (meta.hasAlpha) {
       const alpha = await sharp(input, { limitInputPixels: false }).extractChannel('alpha').resize(w, h, { fit: 'fill', kernel: 'lanczos3' }).raw().toBuffer();
       outImg = sharp(await outImg.raw().toBuffer(), { raw: { width: w, height: h, channels: 3 }, limitInputPixels: false }).joinChannel(alpha, { raw: { width: w, height: h, channels: 1 } });

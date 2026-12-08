@@ -5,6 +5,7 @@ export * from './files';
 export * from './models';
 export * from './matting';
 export * from './superres';
+export * from './fidelity';
 export * from './textregion';
 export * from './vectorize';
 export * from './restore';

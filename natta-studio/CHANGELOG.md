@@ -691,6 +691,13 @@
   - ภาพที่วางเข้ามาจะตั้ง "รักษาภาพบุคคลต้นฉบับ" อัตโนมัติ (AI ไม่วาดใหม่) — แถบเพิ่มลิงก์ "ภาพนี้ไม่มีใบหน้าคนจริง — อนุญาตให้ AI ปรับ" (ผู้ใช้ยืนยันเอง เปิดคืนได้ที่แผงขวา)
   - ปุ่มที่กดไม่ได้มีบรรทัดบอกเหตุผล · เตือนเมื่อภาพไม่ได้แยกเลเยอร์ว่า AI อาจทำตัวหนังสือไทยในภาพเพี้ยน (แนะนำ "แก้ข้อความในภาพ" ก่อน)
 
+- **ขยายภาพ: "เก็บรายละเอียด" — ตัวหนังสือ/สีป้ายไม่เพี้ยน** (`packages/engine/src/fidelity.ts`, ทำในเครื่องทั้งหมด)
+  - **คงสีเดิม**: colour guided filter — ที่ความละเอียดต่ำ (≤0.5 ล้านพิกเซล) หาสมการสีทีละบริเวณให้ผล AI ตรงภาพต้นฉบับ แล้วใช้กับภาพ ×4 → AI ไม่ทำสีกรมท่าเป็นดำ / เหลืองหม่น แต่ยังคงขอบคม
+  - **ป้าย / ตัวหนังสือ / การ์ตูน**: หาชุดสีหมึกของภาพเดิม (พื้นเรียบ + แกนเส้นตัวหนังสือบาง, ตัดสีผสม) → ตรงขอบ ฉายพิกเซลลงเส้นระหว่าง "คู่สีของบริเวณนั้น" (นับจากหน้าต่าง 5×5 ของภาพเดิม) แล้วบีบช่วงผสม → ขอบคม สีพื้นตรงสีเดิม · ไล่สี/ภาพถ่ายไม่ถูกแตะ (หน้ากากขอบ)
+  - **ล้างรอยแตก** (เบลอเฉพาะ Cb/Cr) · **ล้างเม็ดสกรีน** (เบลอ 1 px ก่อนขยาย) · **เพิ่มความคม** · **สีพิมพ์สด** (ความอิ่มสี ×1.12 + คอนทราสต์เล็กน้อย, ยังเป็น RGB)
+  - วัดกับป้ายทดสอบ (ภาพ 400×250 JPEG q70 → ×4 เทียบภาพจริง 1600×1000): สีกรมท่าในตัวหนังสือ ΔE 20.8 → 13.5, เหลือง 11.3 → 7.5, น้ำเงิน 1.8 → 0.2, PSNR 26.8 → 27.5 dB · ขอบไม่มีวงสีเข้มรอบตัวหนังสือเหลืองบนแดงแบบเดิม
+  - หน้าขยายภาพ: กลุ่ม "เก็บรายละเอียด" 6 ตัวเลือก (ค่าเริ่มต้น ป้าย = คงสีเดิม + ป้าย/ตัวหนังสือ, รูปถ่าย = คงสีเดิม) · ขอบคมแบบกราฟิกปิดอัตโนมัติเมื่อติ๊ก "รักษาใบหน้าเดิม" · ส่งผ่าน op `upscaleAi.tune` (เซิร์ฟเวอร์ตรวจด้วย zod)
+
 ### ยังไม่มี / ข้อจำกัด (ตามจริง)
 - **AI แต่งภาพบุคคลยังไม่เคยทดสอบกับ Key จริง** — สภาพแวดล้อมพัฒนาออกไป api.openai.com ไม่ได้ ทดสอบด้วยผู้ให้บริการจำลองใน test/e2e (ความสว่างหลังลงสีตรงต้นฉบับ, พิกเซลวัตถุหลังตัดเป็นของเดิม, ภาพไม่มีคน → ปฏิเสธ) · คุณภาพชุด/สีจริงขึ้นกับโมเดล AI
 - เปลี่ยนชุดต้องเห็นศีรษะ-ไหล่ชัด (คนเดียว) · ขอบคอระหว่างพิกเซลเดิมกับชุดใหม่อาจต้องตรวจ · ไม่ใช่ระบบตรวจจับใบหน้า (ประมาณจากรูปร่าง)
@@ -698,11 +705,12 @@
 - แต่งหน้า / ทรงผม / อมยิ้ม / ท่าทาง ยังทำในโปรแกรมไม่ได้ (ใช้บรีฟ ChatGPT เหมือนเดิม)
 - เส้น spot CutContour มีเฉพาะ PDF (PNG/JPG/TIFF ไม่มี spot) · ภาพยังเป็น raster ตาม DPI · ยังไม่ได้ทดสอบกับเครื่องพิมพ์-ตัดจริง (บางรุ่นใช้ชื่อ spot อื่น)
 - ประมวลผลหลายภาพยังทำทีละภาพ ต้องเปิดหน้าต่างไว้
+- เก็บรายละเอียด: กู้รายละเอียดที่ไม่มีในภาพเดิมไม่ได้ — ตัวหนังสือเล็กกว่า ~12 px AI ยังอาจเดาเป็นตัวอื่น (ลดความแรง หรือใช้ "แก้ข้อความในภาพ"), สีของเส้นบางที่ JPEG ทำหายกลับมาได้บางส่วน · ประมวลผลหลายภาพยังไม่มีตัวเลือกเก็บรายละเอียด · ใช้หน่วยความจำ/เวลาเพิ่ม (ภาพ 4 ล้านพิกเซล ×4 ใช้เวลาเพิ่มราว 30–60 วินาที — ประมาณจากการวัดภาพเล็ก)
 
 ### แก้ไขไฟล์
-- ใหม่: `packages/shared/src/apilevel.ts`, `packages/shared/src/portrait-ai.ts`, `packages/shared/src/cutcontour.ts`, `packages/engine/src/portraitops.ts`, `apps/server/src/ai/portrait.ts`, `apps/desktop/src/components/ServerOutdatedBanner.tsx`, `apps/desktop/src/lib/login-hints.ts`, `apps/desktop/test/login-hints.test.ts`,
+- ใหม่: `packages/shared/src/apilevel.ts`, `packages/shared/src/portrait-ai.ts`, `packages/shared/src/cutcontour.ts`, `packages/engine/src/portraitops.ts`, `packages/engine/src/fidelity.ts`, `packages/engine/test/fidelity.test.ts`, `apps/server/src/ai/portrait.ts`, `apps/desktop/src/components/ServerOutdatedBanner.tsx`, `apps/desktop/src/lib/login-hints.ts`, `apps/desktop/test/login-hints.test.ts`,
   `packages/shared/test/apilevel.test.ts`, `packages/shared/test/portrait-ai.test.ts`, `packages/shared/test/cutcontour.test.ts`, `packages/engine/test/portraitops.test.ts`
-- แก้: `packages/shared/src/{index,api,photolab,imposition,batch,modules}.ts`, `packages/shared/src/signlayers.ts`, `packages/shared/test/{photolab,batch,signlayers}.test.ts`, `packages/engine/src/{index,imageops,restore,pdf}.ts`, `packages/engine/test/engine.test.ts`,
+- แก้: `packages/shared/src/{index,api,photolab,imposition,batch,modules}.ts`, `packages/shared/src/signlayers.ts`, `packages/shared/test/{photolab,batch,signlayers}.test.ts`, `packages/engine/src/{index,imageops,restore,pdf,superres}.ts`, `packages/engine/test/{engine,superres}.test.ts`, `packages/shared/src/upscale.ts`,
   `apps/server/src/{app,config,index}.ts`, `apps/server/src/routes/ai.ts`, `apps/server/test/api.test.ts`,
   `apps/desktop/src/{App.tsx,styles.css}`, `apps/desktop/src/lib/{api,imagetools,platform}.ts`, `apps/desktop/electron/main.ts`, `apps/desktop/src/editor/export.ts`, `apps/desktop/src/components/PropertiesPanel.tsx`,
   `apps/desktop/src/dialogs/{AccountDialogs,PortraitDialog,ExportDialog,ImpositionDialog,DieCutDialog,BatchDialog,UpscaleDialog,RestoreDialog}.tsx`, `apps/desktop/src/photolab/PhotoLab.tsx`, `apps/desktop/package.json`,

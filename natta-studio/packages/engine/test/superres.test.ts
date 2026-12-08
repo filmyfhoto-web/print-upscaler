@@ -111,6 +111,36 @@ describe('AI upscale (Real-ESRGAN, real model)', () => {
     expect(await lap(ai, 240, 360)).toBeGreaterThan(await lap(lan, 240, 360));
   }, 120_000);
 
+  it('sign mode (colour + graphic) keeps navy text navy instead of drifting to black, and keeps edges sharp', async () => {
+    await ensureUpscaleModel();
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="400"><rect width="800" height="400" fill="#fff"/><rect x="0" y="0" width="800" height="110" fill="#d7141a"/><text x="30" y="85" font-family="sans-serif" font-size="70" font-weight="700" fill="#ffd200">SALE 50%</text><text x="30" y="250" font-family="sans-serif" font-size="90" font-weight="700" fill="#102a43">081-234-5678</text></svg>`;
+    const gt = await sharp(Buffer.from(svg)).png().toBuffer();
+    const lo = await sharp(gt).resize(200, 100, { kernel: 'cubic' }).jpeg({ quality: 70 }).toBuffer();
+    const navyDE = async (png: Buffer) => {
+      const g = await sharp(gt).removeAlpha().raw().toBuffer();
+      const o = await sharp(png).removeAlpha().raw().toBuffer();
+      let d = 0;
+      let n = 0;
+      for (let i = 0; i < g.length; i += 3) {
+        if (Math.abs(g[i]! - 16) + Math.abs(g[i + 1]! - 42) + Math.abs(g[i + 2]! - 67) > 6) continue;
+        d += Math.hypot(o[i]! - 16, o[i + 1]! - 42, o[i + 2]! - 67);
+        n++;
+      }
+      return d / n;
+    };
+    const plain = await upscaleAi(lo, { scale: 4, strength: 1 });
+    const sign = await upscaleAi(lo, { scale: 4, strength: 1, tune: { colour: true, graphic: true } });
+    expect((await sharp(sign).metadata()).width).toBe(800);
+    expect(await navyDE(sign)).toBeLessThan(await navyDE(plain));
+    const lan = await sharp(lo).resize(800, 400, { kernel: 'lanczos3' }).removeAlpha().raw().toBuffer();
+    expect(await lap(await sharp(sign).removeAlpha().raw().toBuffer(), 800, 400)).toBeGreaterThan(await lap(lan, 800, 400));
+    // ทุกตัวเลือกพร้อมกัน (ล้างรอยแตก/เม็ดสกรีน/เพิ่มความคม/สีพิมพ์) ทำงานได้และขนาดถูกต้อง · strength 0 + graphic ก็ใช้ได้
+    const all = await upscaleAi(lo, { scale: 2, strength: 0.7, tune: { colour: true, graphic: true, jpeg: true, descreen: true, deblur: true, print: true } });
+    expect((await sharp(all).metadata()).width).toBe(400);
+    const noAi = await upscaleAi(lo, { scale: 2, strength: 0, tune: { graphic: true } });
+    expect((await sharp(noAi).metadata()).height).toBe(200);
+  }, 120_000);
+
   it('strength 0 equals plain Lanczos, and transparency is kept', async () => {
     const raw = Buffer.alloc(40 * 30 * 4);
     for (let i = 0; i < 40 * 30; i++) {

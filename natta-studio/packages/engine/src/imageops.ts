@@ -1,6 +1,6 @@
 import sharp from 'sharp';
 import { removeBackgroundAi } from './matting';
-import { upscaleAi, UPSCALE_MAX_TOTAL } from './superres';
+import { upscaleAi, UPSCALE_MAX_TOTAL, type UpscaleAiOptions } from './superres';
 import { eraseRegions } from './textregion';
 import { removeDust, smoothSkin, whiteBalance } from './restore';
 
@@ -17,7 +17,7 @@ export type ImageOp =
   | { op: 'autoLevels' }
   | { op: 'upscale'; factor: number }
   /** ขยายด้วย AI (Real-ESRGAN ในเครื่อง ×4 แล้ว Lanczos ต่อ) scale 1–16 (1 = ปรับชัดไม่ขยาย), strength 0–1 ผสมกับ Lanczos */
-  | { op: 'upscaleAi'; scale: number; strength?: number }
+  | { op: 'upscaleAi'; scale: number; strength?: number; tune?: UpscaleAiOptions['tune'] }
   /** ลบพื้นที่ (เช่น ข้อความเดิม) โดยระบายจากพื้นรอบ ๆ — พิกัดพิกเซลของภาพ */
   | { op: 'eraseRegions'; rects: Array<{ x: number; y: number; width: number; height: number }> }
   | { op: 'removeBackgroundColor'; tolerance?: number; feather?: number }
@@ -86,7 +86,7 @@ async function applyOne(buf: Buffer, op: ImageOp): Promise<Buffer> {
       const m = await img.metadata();
       const s = clamp(op.scale, 1, UPSCALE_MAX_TOTAL);
       if ((m.width ?? 0) * s * (m.height ?? 0) * s > MAX_OUTPUT_PIXELS) throw new Error('ขนาดหลังขยายใหญ่เกินไป');
-      return upscaleAi(buf, { scale: s, strength: op.strength });
+      return upscaleAi(buf, { scale: s, strength: op.strength, tune: op.tune });
     }
     case 'eraseRegions':
       return eraseRegions(buf, op.rects.slice(0, 200));

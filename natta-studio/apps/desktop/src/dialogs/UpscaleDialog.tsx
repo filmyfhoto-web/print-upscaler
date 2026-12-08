@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  UPSCALE_TUNE_OPTIONS,
+  defaultUpscaleTune,
+  type UpscaleTune,
   AI_UPSCALE_MAX_OUTPUT_MP,
   AI_UPSCALE_MAX_SCALE,
   AI_UPSCALE_MAX_TOTAL,
@@ -79,6 +82,9 @@ interface Saved {
   signDpi: number;
   signStrength: number;
   signPreserve: boolean;
+  /** ตัวเลือกเก็บรายละเอียด (รูปถ่าย / ป้าย) */
+  tune: UpscaleTune;
+  signTune: UpscaleTune;
 }
 const DEFAULTS: Saved = {
   kind: 'photo',
@@ -101,6 +107,8 @@ const DEFAULTS: Saved = {
   signDpi: 100,
   signStrength: 1,
   signPreserve: false,
+  tune: defaultUpscaleTune('photo'),
+  signTune: defaultUpscaleTune('sign'),
 };
 function loadSaved(): Saved {
   try {
@@ -163,10 +171,15 @@ export function UpscaleDialog() {
   const out = photo ? upscaledSize(photo.width, photo.height, scale) : null;
   const preserve = sign ? cfg.signPreserve : cfg.preserve;
   const strength = clampUpscaleStrength(sign ? cfg.signStrength : cfg.strength, preserve);
+  // ขอบคมแบบกราฟิกไม่ใช้กับงานที่มีใบหน้าคน (ขอบใบหน้าอาจถูกบีบสี)
+  const tuneRaw = sign ? cfg.signTune : cfg.tune;
+  const tune: UpscaleTune = { ...tuneRaw, graphic: !!tuneRaw.graphic && !preserve };
+  const tuneKey = UPSCALE_TUNE_OPTIONS.filter((o) => tune[o.id]).map((o) => o.id).join('+');
+  const setTune = (p: Partial<UpscaleTune>) => set(sign ? { signTune: { ...cfg.signTune, ...p } } : { tune: { ...cfg.tune, ...p } });
   /** ภาพที่ละเอียดพอแล้ว แต่เบลอหรือแตก — ให้ AI ปรับชัดโดยไม่เปลี่ยนขนาด */
   const sharpenOnly = !!photo && scale <= 1 && method === 'ai';
   const overOutput = !!photo && method === 'ai' && exceedsUpscaleOutput(photo.width, photo.height, scale);
-  const key = photo ? `${photo.id}|${scale}|${method}|${method === 'ai' ? strength : ''}` : '';
+  const key = photo ? `${photo.id}|${scale}|${method}|${method === 'ai' ? `${strength}|${tuneKey}` : ''}` : '';
   const current = result && result.key === key ? result.asset : null;
   const unitMm = SIGN_UNITS.find((u) => u.id === cfg.signUnit)?.mm ?? 10;
   const sizeLabel = sign
@@ -251,7 +264,7 @@ export function UpscaleDialog() {
     if (!photo || (scale <= 1 && !sharpenOnly) || overOutput) return;
     setWorking(sharpenOnly ? 'กำลังปรับชัดด้วย AI…' : method === 'ai' ? `กำลังขยายด้วย AI ×${scale}… (ภาพใหญ่อาจใช้เวลาหลายนาที)` : `กำลังขยาย ×${scale}…`);
     try {
-      const ops = method === 'ai' ? [{ op: 'upscaleAi' as const, scale, strength }] : [{ op: 'upscale' as const, factor: scale }];
+      const ops = method === 'ai' ? [{ op: 'upscaleAi' as const, scale, strength, tune }] : [{ op: 'upscale' as const, factor: scale }];
       const a = await processAsset(photo.id, ops, `${photo.name.replace(/\.[^.]+$/, '')}-${sharpenOnly ? 'ปรับชัด' : `ขยาย×${scale}`}.png`);
       setResult({ asset: a, key });
       outRef.current = null;
@@ -744,6 +757,19 @@ export function UpscaleDialog() {
                   value={Math.round(strength * 100)}
                   onChange={(e) => set(sign ? { signStrength: Number(e.target.value) / 100 } : { strength: Number(e.target.value) / 100 })}
                 />
+              </Field>
+              <Field label="เก็บรายละเอียด" hint="ทำในเครื่องทั้งหมด ไม่ส่งรูปออกไป · เปลี่ยนแล้วกดขยายใหม่เพื่อเทียบ">
+                <div className="tune-grid">
+                  {UPSCALE_TUNE_OPTIONS.map((o) => {
+                    const lockedOff = o.id === 'graphic' && preserve;
+                    return (
+                      <label key={o.id} className={`check tune ${tune[o.id] ? 'on' : ''}`} title={lockedOff ? 'ปิดอัตโนมัติเมื่อติ๊ก "รักษาใบหน้าเดิม" — ขอบใบหน้าอาจถูกบีบสี' : o.hint}>
+                        <input type="checkbox" checked={!!tune[o.id]} disabled={lockedOff} onChange={(e) => setTune({ [o.id]: e.target.checked })} />
+                        <span>{o.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
               </Field>
               {sign && (
                 <p className="warn-text small">
